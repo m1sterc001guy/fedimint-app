@@ -7,7 +7,7 @@ on:
     # android-build. Only runs when something in the cache key changes (`paths`
     # does not apply to tags).
     branches:
-      - master
+      - ci-cache-test-base
     paths:
       - 'rust/ecashapp/Cargo.lock'
       - 'rust/ecashapp/Cargo.toml'
@@ -19,7 +19,7 @@ on:
     - cron: '27 6 * * 1,4'
   pull_request:
     branches:
-      - master
+      - ci-cache-test-base
     paths:
       - 'linux/**'
       - 'rust/**'
@@ -77,7 +77,7 @@ jobs:
           workspaces: rust/ecashapp
           shared-key: linux-${{ startsWith(github.ref, 'refs/tags/') && 'release' || 'debug' }}
           # Pull requests only read master's cache; see android-build/action.yml.
-          save-if: ${{ github.ref == 'refs/heads/master' }}
+          save-if: ${{ github.ref == 'refs/heads/ci-cache-test-base' }}
       - name: Install dependencies
         run: |
           sudo apt-get update

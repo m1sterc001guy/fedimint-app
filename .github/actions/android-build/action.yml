@@ -60,7 +60,7 @@ runs:
     - name: Set up Gradle
       uses: gradle/actions/setup-gradle@v4
       with:
-        cache-read-only: ${{ github.ref != 'refs/heads/master' }}
+        cache-read-only: ${{ github.ref != 'refs/heads/ci-cache-test-base' }}
 
     - name: Read Flutter version
       id: flutter-version
@@ -115,7 +115,7 @@ runs:
         workspaces: rust/ecashapp
         # debug and release use different cargo profiles; keep them apart.
         shared-key: android-${{ inputs.mode }}
-        save-if: ${{ github.ref == 'refs/heads/master' }}
+        save-if: ${{ github.ref == 'refs/heads/ci-cache-test-base' }}
 
     - name: Install dependencies
       shell: bash

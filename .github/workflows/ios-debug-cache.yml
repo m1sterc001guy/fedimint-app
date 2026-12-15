@@ -8,7 +8,7 @@ on:
   # Only runs when something in the cache key changes.
   push:
     branches:
-      - master
+      - ci-cache-test-base
     paths:
       - 'rust/ecashapp/Cargo.lock'
       - 'rust/ecashapp/Cargo.toml'

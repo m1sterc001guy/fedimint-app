@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - master
+      - ci-cache-test-base
   # Path-filtered because macos runners bill at a 10x minute multiplier. Keep
   # this job out of branch protection's required checks while the filter is in
   # place: a path-skipped job never reports success, so a required check would
