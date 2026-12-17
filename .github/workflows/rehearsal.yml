@@ -1,0 +1,54 @@
+name: TEMP release AppImage
+on:
+  push:
+    branches:
+      - linux-nix-base
+jobs:
+  build-appimage:
+    runs-on: ubuntu-latest
+    env:
+      # Shrinks the Rust cache; only affects the release-dev profile.
+      CARGO_PROFILE_RELEASE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v4
+      # Shares the exact key written by android-build on master.
+      - name: Cache Flutter pub
+        uses: actions/cache@v4
+        with:
+          path: ~/.pub-cache
+          key: ${{ runner.os }}-flutter-${{ hashFiles('pubspec.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-flutter-
+      - uses: cachix/install-nix-action@v31
+      # See android-build/action.yml for why the hashes are in the cache key.
+      - name: Enter the Nix shell
+        id: nix
+        run: |
+          nix develop .#linux --command true
+          drv="$(nix eval --raw ".#devShells.x86_64-linux.linux.drvPath")"
+          echo "shell=$(basename "$drv" | cut -c1-8)" >> "$GITHUB_OUTPUT"
+          echo "script=$(sha256sum scripts/package-linux.sh | cut -c1-8)" >> "$GITHUB_OUTPUT"
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust/ecashapp
+          shared-key: linux-${{ true && 'release' || 'debug' }}-${{ steps.nix.outputs.shell }}-${{ steps.nix.outputs.script }}
+          cmd-format: nix develop ${{ github.workspace }}#linux --command {0}
+          cache-bin: "false"
+          # Pull requests only read master's cache; see android-build/action.yml.
+          save-if: ${{ github.ref == 'refs/heads/linux-nix-base' }}
+      # At the same path as in scripts/verify-release.sh; see android-build/action.yml.
+      - name: Build AppImage
+        # PRs and master use release-dev to skip fat LTO (matching Android and iOS);
+        # tagged releases build the full shipping release profile.
+        run: |
+          mkdir /tmp/ecash-app
+          sudo mount --bind "$GITHUB_WORKSPACE" /tmp/ecash-app
+          cd /tmp/ecash-app
+          nix develop .#linux --command ./scripts/package-linux.sh \
+            ${{ true && 'release' || 'release-dev' }}
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-appimage
+          path: "*.AppImage"

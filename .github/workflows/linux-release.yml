@@ -7,7 +7,7 @@ on:
     # android-build. Only runs when something in the cache key changes (`paths`
     # does not apply to tags).
     branches:
-      - master
+      - linux-nix-base
     paths:
       - 'rust/ecashapp/Cargo.lock'
       - 'rust/ecashapp/Cargo.toml'
@@ -21,7 +21,7 @@ on:
     - cron: '27 6 * * 1,4'
   pull_request:
     branches:
-      - master
+      - linux-nix-base
     paths:
       - 'linux/**'
       - 'rust/**'
@@ -41,7 +41,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
-  contents: write
+  contents: read
 jobs:
   build-appimage:
     runs-on: ubuntu-latest
@@ -75,7 +75,7 @@ jobs:
           cmd-format: nix develop ${{ github.workspace }}#linux --command {0}
           cache-bin: "false"
           # Pull requests only read master's cache; see android-build/action.yml.
-          save-if: ${{ github.ref == 'refs/heads/master' }}
+          save-if: ${{ github.ref == 'refs/heads/linux-nix-base' }}
       # At the same path as in scripts/verify-release.sh; see android-build/action.yml.
       - name: Build AppImage
         # PRs and master use release-dev to skip fat LTO (matching Android and iOS);
