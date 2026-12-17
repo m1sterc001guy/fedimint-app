@@ -11,7 +11,7 @@ on:
   # android-build. Only runs when something in the cache key changes.
   push:
     branches:
-      - master
+      - ci-nix-test-base
     paths:
       - 'rust/ecashapp/Cargo.lock'
       - 'rust/ecashapp/Cargo.toml'

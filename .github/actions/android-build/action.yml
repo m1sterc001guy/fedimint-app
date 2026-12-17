@@ -92,7 +92,7 @@ runs:
         shared-key: android-${{ inputs.mode }}-${{ steps.nix.outputs.shell }}
         cmd-format: nix develop ${{ github.workspace }}#android --command {0}
         cache-bin: "false"
-        save-if: ${{ github.ref == 'refs/heads/master' }}
+        save-if: ${{ github.ref == 'refs/heads/ci-nix-test-base' }}
 
     - name: Update package ID for production release
       if: inputs.use-production-package-id == 'true'

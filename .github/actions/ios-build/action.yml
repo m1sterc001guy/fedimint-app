@@ -135,7 +135,7 @@ runs:
         workspaces: rust/ecashapp
         shared-key: ios-${{ inputs.mode }}
         cache-on-failure: true
-        save-if: ${{ github.ref == 'refs/heads/master' }}
+        save-if: ${{ github.ref == 'refs/heads/ci-nix-test-base' }}
 
     - name: Cache Flutter pub
       uses: actions/cache@v4

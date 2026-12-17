@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - master
+      - ci-nix-test-base
   pull_request:
     branches:
       - '**'
@@ -78,7 +78,7 @@ jobs:
           cmd-format: nix develop ${{ github.workspace }}#rust --command {0}
           cache-bin: "false"
           # Pull requests only read master's cache; see android-build/action.yml.
-          save-if: ${{ github.ref == 'refs/heads/master' }}
+          save-if: ${{ github.ref == 'refs/heads/ci-nix-test-base' }}
 
       - name: Run Clippy
         working-directory: rust/ecashapp
