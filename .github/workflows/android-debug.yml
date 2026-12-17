@@ -36,3 +36,8 @@ jobs:
       - uses: ./.github/actions/android-build
         with:
           mode: debug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: debug-apk
+          path: build/app/outputs/flutter-apk/*.apk
+          retention-days: 3
