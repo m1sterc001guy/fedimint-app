@@ -138,7 +138,7 @@ runs:
         FULL_VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: //')
         VERSION_NAME=$(echo "$FULL_VERSION" | cut -d'+' -f1)
 
-        if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+        if true; then
           # For tagged releases, the release script already set version+code in pubspec.yaml
           VERSION_CODE=$(echo "$FULL_VERSION" | cut -d'+' -f2)
           if [[ "$VERSION_CODE" == "$VERSION_NAME" ]]; then

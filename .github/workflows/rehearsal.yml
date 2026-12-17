@@ -1,0 +1,28 @@
+name: TEMP release rehearsal
+on:
+  push:
+    branches: [verify-rehearsal]
+jobs:
+  build-release:
+    runs-on: ubuntu-latest
+    env:
+      THIN_LTO: ''
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/android-build
+        with:
+          mode: release
+          use-production-package-id: true
+          with-signing: true
+          # A throwaway key made for this test.
+          android-keystore: MIIJ6gIBAzCCCZQGCSqGSIb3DQEHAaCCCYUEggmBMIIJfTCCBaQGCSqGSIb3DQEHAaCCBZUEggWRMIIFjTCCBYkGCyqGSIb3DQEMCgECoIIFQDCCBTwwZgYJKoZIhvcNAQUNMFkwOAYJKoZIhvcNAQUMMCsEFJEtrpXF076fHwK/uT5sHi+/I0TgAgInEAIBIDAMBggqhkiG9w0CCQUAMB0GCWCGSAFlAwQBKgQQoAP2xL0XYQCi6hpSV7hGZgSCBNCvZxuKi6FWhoWKy+PUCBh7K10fmDba7eD3ak1nAuJP/1P++MTnO1lzGP1HB7LLUtDpaj/kB+dzXwwDsvc9/GD8W9riti+ibMHVxxfXfYJ+dYOtChLZez+QAPf9MHMJG9CNS2cwKjZ7/InqeMLtKKV1xAfeLYGogwpFJUy6a3pF/djMBa+FSc7SOYOVCiARf1pEqaTzulopPColS0lipcq9LF70xHbHwPGjSOJtFbPcQPrNzxhLQXMoizuhtsVyLwLOi/qdj6Q6qg0NTYVIHmIc5C1vN7pYqRuwAPsFZrm07iV5xeGQ5U4dO2rQzOfvwzZrSf3CNuISmItYZzi4wo+jNJ0ELGqkESEWylyaTWKeCiq+Fv2S/PAIn84WelwBHvvJrEVjEWkUD6Yvv8f7dwxbzELROvLl610tAGxutNmM7PO7uUOWxCIi2JHm4lbhOh6Kxs5XU6f1Fh+hO1Uw3w8ZdDdLfP7O9UDOMDKp6p3ondXRzSj74Czv58lrOd1rwmu4yf9tp7gDK5nZX00hdVUZfaprr7lqTJfIh/8KjwTtqDx1DgncSE/ECACquKSYw1FQi/Mc5+tS99tlEGXTYx8fL1S1vp7P2Cvxm0F9iVclasijIK/jU5HctfL2r0w1PUJ9Ahbk+mIvHXzjkd9imX9vJ0+eTJlq7vLXj4/Lgr4EvjUFpuhkZhxJhZcdk1IdC85Yzi5IwDoGlU3Pj62H0isv1tNO2xS736MH+eC/YBNVqhcIvcIN4Q1IVIHzRrshS6PgYZX8jMX8FYABKyMG8oiVT2acoR+/pVE5VQDDe5MzN04CN5MMGwb7sRGzmoy1R7eBpkvq7nDGpWS3/ye4TU5+FPj3b9G1IEAhLohthi4vNaOsA7DTCP8R6bL2oDEMziMTRhf45p8fIsA7lFhudKbwuOCDIavIWZ45xhlIyzOLy9eoR47DTHF1RXi/r2F5bglPfBcZWQbvQHEiAQ8/hdJnaOSRHyd0jwq0SA0aDV+Ojm7ncpunIfSGcVtZZuhCbE0KqpddL6+RNda76xf1RdWYLVww0HdNPNz50n2lCKMnme76GaTtzfOODQ/dmRulDTR6/uFZ6KxSZgmkFrM4aUQl18bbj4RBZKkTBnQ2SDZefQXWsuDEm/83I0M9fg6Nw73qQqOvvMxoiIf3HPii+hyZ1aiYk0fX+bHB0jyHxFDrAMkT/3OFYUf+yQxm7WucoQm+AUuqVaLq6ooY1lwE+tOFJvxG9ielBK5PMYUGFKSEwxl22ZFvnVJ44YB2HgRmES4+T8mP7abAfcWqdmS2YwVFWQxU9+GLwPuBDFT98TlNFe+Oske2UME8beT+CqRXzvqHNtaOZ/h12OJ/J5FXa1/f1YwweO44McGSh+dvJLYZ4YUM4bF74GVN7zjtufvJPY3Yk57hJpTfur9CJugpZoDJwKSfHdtGRND/Td5XoClr4/9e+qxZn2iljLMY0fP+1/rg81RF1CidxkZwptAUMMwNsBm9ZsSvQARgQiPNR+mslHbWqZtiIVQZ0QI0e5ElB8+gKPMIXh8TC9RorO5WX8jCu23Iq5kXM+y+RdwHilnv4StfgT4HNfEz1NGpg35SzqpoqxbSZLhvBb+K+of4asfIEk4fbSNkMHZiLBGcuuKs7TE2MBEGCSqGSIb3DQEJFDEEHgIAazAhBgkqhkiG9w0BCRUxFAQSVGltZSAxNzk3NDcwMTQ2NTM0MIID0QYJKoZIhvcNAQcGoIIDwjCCA74CAQAwggO3BgkqhkiG9w0BBwEwZgYJKoZIhvcNAQUNMFkwOAYJKoZIhvcNAQUMMCsEFLOpf5eikguyFqR5jAgSo/3umLd8AgInEAIBIDAMBggqhkiG9w0CCQUAMB0GCWCGSAFlAwQBKgQQ9S9Y5Oy87ZT/m2/L+NbBKYCCA0BfIceP3Hk2QmvMTdzlgruYU6k/eEeKjm8MhUvV5JhufXUhUp342VPCem2cFIigEquaA5oYR1nuJ7RvZ/QQi9Avix0Nu3cG4uE3yCDzN/uVFK4ueVXgYzGPJBJzoP97HUcaHIQ5h5VdTQqDi8Sgl1DCjHkGD2DLhiB+XsHO288n/H3YTPxEPouhMi/t5/zevSimzwIxxDrIct7QiNghMNI+rBmRvJ+/5NJSG528p123HKONwIEFUmRQRG8BPVNh/rmmmtn6yt3TXnfu7IzXtXXSHvmujPvBuoiyrsRvmMzLO/7zjvq/E9dZ3RfcPUH+aEoH2xATa92PGjQX45BlQ+certr2Pt28NoAI1dgtVJtQTHcyoqk+3QLgarHGf6oUubVsIj25ozdCE4Ok9UlrNnWaySibP0MMAcMAPgIx4iAnlhi/nOc0uZM+XpGeTsZRa8ARNouDMVFa3qcPk8Bh+MaS3PvP5JZZg0Gg+iNnkQOFZfbvszAYYD2Lv5JrHM0KR6UQKIjeY8zctvTzVBX0MYY5y8VpXVzHxK2dSLhnPtEPK6bzN0eguOvzqhJiavWTBM9Wt7HFgEFoE3eh96bMjj6i/igx54ysQcDn2CmP8qLd4ZG8nF3dxU0rZ62zP4zPflsJKFOR4uQqKUnVqYqVpMeaGlz4x1NJ3ddekBDipAdpbEkPsp3OheokiYtR+Fpb48e9Envs8k3BbnmFlq/QOdE59dJGxgvjzF5oLPPdJlI2j6ac+qGWodhKoUMxkWejZW/fIJq4vb7kaiPD2qzwZT8KTnN7CrTx6X+F8YqyiMXmMriZOydWzmBunkXgiNcHIZs5d4k1d8dvwSSo8Z44SqR9knyInifq1XRxXjlwh1VOwcSsA8W0oXzWhH4NRAYUkZg5r0JPlch0ojsTH9BFgNJwaDLCmgzIYfY0CB7/VizucU5fzYqr+3mwBWe+tzt6TSWVsjAXOZtZFK82eL/4PtN6v6sRx1UBF8wl41bbSUfHRGzllFhPOune/xurnZgsDJuTMQdKNVHZRthq4Gr57DM8U/VfkxzO3QRIRUMFZTklBB93su5YY9y9d81OcARIfay053UoU6Enf7m1M5T5FbjFME0wMTANBglghkgBZQMEAgEFAAQgkuzCBbgHxiKpub6PDPzbynmHhdeLzfttG3xpmNVwzr0EFDyxcKvc+SK/R6m+5eUeqHa9puYNAgInEA==
+          keystore-password: testpass1
+          key-password: testpass1
+          key-alias: k
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rehearsal
+          path: |
+            build/app/outputs/flutter-apk/*.apk
+            build/app/outputs/bundle/release/*.aab
+          retention-days: 3
