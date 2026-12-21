@@ -1453,6 +1453,15 @@
   "ecashWithdrawn": "Ecash Withdrawn",
   "@ecashWithdrawn": {},
 
+  "sealingEcashNotes": "Sealing your notes...",
+  "@sealingEcashNotes": {},
+
+  "ecashSignedAndSealed": "Signed & sealed",
+  "@ecashSignedAndSealed": {},
+
+  "tapToContinue": "Tap to continue",
+  "@tapToContinue": {},
+
   "ecashCopiedToClipboard": "Ecash copied to clipboard",
   "@ecashCopiedToClipboard": {},
 

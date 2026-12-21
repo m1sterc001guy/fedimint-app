@@ -17,6 +17,7 @@ import 'package:ecashapp/toast.dart';
 import 'package:ecashapp/utils.dart';
 import 'package:ecashapp/utils/pin_guard.dart';
 import 'package:ecashapp/extensions/build_context_l10n.dart';
+import 'package:ecashapp/widgets/ecash_seal_animation.dart';
 import 'package:ecashapp/widgets/secure_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -118,13 +119,15 @@ class _EcashSendState extends State<EcashSend> {
       if (!mounted) return;
       setState(() => _generating = true);
 
-      final notes = await sendEcash(
+      final send = sendEcash(
         federationId: widget.fed.federationId,
         amountMsats: widget.amountMsats,
         // Persist the quoted fee so it can be shown in the transaction details.
         // Falls back to zero if the (display-only) quote was unavailable.
         feeMsats: _fees?.feeMsats ?? BigInt.zero,
       );
+      _showSealAnimation(send);
+      final notes = await send;
 
       final encoder = OobNotesEncoder(notes: notes);
       final legacyFrames = dataToFrames(utf8.encode(notes.toString()));
@@ -143,6 +146,23 @@ class _EcashSendState extends State<EcashSend> {
     } finally {
       _confirming = false;
     }
+  }
+
+  /// Plays the envelope animation over the screen while [send] runs. The
+  /// mint's stamp lands once the notes exist, and the overlay fades out onto
+  /// the QR, which is built underneath in the meantime. If the send fails the
+  /// overlay closes at once and the error is shown as usual.
+  void _showSealAnimation(Future<OobNotesWrapper> send) {
+    final bitcoinDisplay = context.read<PreferencesProvider>().bitcoinDisplay;
+    unawaited(
+      showEcashSealAnimation(
+        context: context,
+        federationName: widget.fed.federationName,
+        sealedAmount: send.then(
+          (notes) => formatBalance(notes.amountMsats(), false, bitcoinDisplay),
+        ),
+      ),
+    );
   }
 
   Stream<String> _createFrameStream(
