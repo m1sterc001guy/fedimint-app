@@ -1462,6 +1462,12 @@
   "tapToContinue": "Tap to continue",
   "@tapToContinue": {},
 
+  "redeemingWithMint": "Redeeming with the mint...",
+  "@redeemingWithMint": {},
+
+  "ecashVerifiedAndRedeemed": "Verified & redeemed",
+  "@ecashVerifiedAndRedeemed": {},
+
   "ecashCopiedToClipboard": "Ecash copied to clipboard",
   "@ecashCopiedToClipboard": {},
 

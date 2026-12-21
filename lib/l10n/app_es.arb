@@ -406,6 +406,8 @@
   "sealingEcashNotes": "Sellando tus notas...",
   "ecashSignedAndSealed": "Firmado y sellado",
   "tapToContinue": "Toca para continuar",
+  "redeemingWithMint": "Canjeando con el mint...",
+  "ecashVerifiedAndRedeemed": "Verificado y canjeado",
   "ecashCopiedToClipboard": "Ecash copiado al portapapeles",
   "tapToSendHint": "O toca el teléfono del destinatario",
   "tapConnecting": "Conectando…",

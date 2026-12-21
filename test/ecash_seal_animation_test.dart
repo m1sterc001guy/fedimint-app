@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:ecashapp/generated/app_localizations.dart';
 import 'package:ecashapp/theme.dart';
-import 'package:ecashapp/widgets/ecash_seal_animation.dart';
+import 'package:ecashapp/widgets/ecash_envelope/ecash_envelope.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

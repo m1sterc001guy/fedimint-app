@@ -17,7 +17,7 @@ import 'package:ecashapp/toast.dart';
 import 'package:ecashapp/utils.dart';
 import 'package:ecashapp/utils/pin_guard.dart';
 import 'package:ecashapp/extensions/build_context_l10n.dart';
-import 'package:ecashapp/widgets/ecash_seal_animation.dart';
+import 'package:ecashapp/widgets/ecash_envelope/ecash_envelope.dart';
 import 'package:ecashapp/widgets/secure_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';

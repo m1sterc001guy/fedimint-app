@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:ecashapp/db.dart';
 import 'package:ecashapp/lib.dart';
 import 'package:ecashapp/multimint.dart';
@@ -6,8 +8,11 @@ import 'package:ecashapp/success.dart';
 import 'package:ecashapp/toast.dart';
 import 'package:ecashapp/utils.dart';
 import 'package:ecashapp/extensions/build_context_l10n.dart';
+import 'package:ecashapp/widgets/ecash_envelope/ecash_envelope.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
+enum _RedeemOutcome { redeemed, alreadySpent, submittedUnobserved, failed }
 
 class EcashRedeemPrompt extends StatefulWidget {
   final FederationSelector fed;
@@ -87,29 +92,89 @@ class _EcashRedeemPromptState extends State<EcashRedeemPrompt> {
     });
 
     final l10n = context.l10n;
-    final failureMessage = l10n.couldNotClaimEcash;
+    final bitcoinDisplay = context.read<PreferencesProvider>().bitcoinDisplay;
+    // What lands in the wallet: the token's value less the quoted fees, as the
+    // prompt shows under "You receive".
+    final received = widget.amount - fees.totalMsats;
+    final redeemed = Completer<void>();
+    final unsealing = showEcashUnsealAnimation(
+      context: context,
+      redeemed: redeemed.future,
+      amountMsats: received < BigInt.zero ? BigInt.zero : received,
+      formatAmount: (msats) => formatBalance(msats, false, bitcoinDisplay),
+      federationName: widget.fed.federationName,
+    );
 
+    final outcome = await _redeem(fees);
+    if (outcome == _RedeemOutcome.redeemed) {
+      redeemed.complete();
+    } else {
+      redeemed.completeError(StateError('Redeem ended as $outcome'));
+    }
+    // The animation must be gone before navigating, or the pops below would
+    // take it instead of this sheet.
+    final played = await unsealing;
+    if (!mounted) return;
+
+    switch (outcome) {
+      case _RedeemOutcome.redeemed:
+        if (!played) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder:
+                  (context) => Success(
+                    lightning: false,
+                    received: true,
+                    amountMsats: widget.amount,
+                  ),
+            ),
+          );
+          await Future.delayed(const Duration(seconds: 4));
+          if (!mounted) return;
+        }
+        Navigator.of(context).popUntil((route) => route.isFirst);
+      case _RedeemOutcome.alreadySpent:
+        ToastService().show(
+          message: l10n.ecashAlreadyClaimed,
+          duration: const Duration(seconds: 5),
+          onTap: () {},
+          icon: Icon(Icons.error),
+        );
+        Navigator.of(context).pop();
+      case _RedeemOutcome.submittedUnobserved:
+        ToastService().show(
+          message: l10n.ecashRedeemStarted,
+          duration: const Duration(seconds: 3),
+          onTap: () {},
+          icon: Icon(Icons.check),
+        );
+        Navigator.of(context).pop();
+      case _RedeemOutcome.failed:
+        ToastService().show(
+          message: l10n.couldNotClaimEcash,
+          duration: const Duration(seconds: 5),
+          onTap: () {},
+          icon: Icon(Icons.error),
+        );
+        Navigator.of(context).pop();
+    }
+    if (mounted) {
+      setState(() {
+        _isLoading = false;
+      });
+    }
+  }
+
+  /// Runs the redeem without touching the UI, so the caller can take the
+  /// animation down before it navigates.
+  Future<_RedeemOutcome> _redeem(ReissueFees fees) async {
     try {
       final isSpent = await checkEcashSpent(
         federationId: widget.fed.federationId,
         ecash: widget.ecash,
       );
-
-      if (isSpent) {
-        if (mounted) {
-          ToastService().show(
-            message: l10n.ecashAlreadyClaimed,
-            duration: const Duration(seconds: 5),
-            onTap: () {},
-            icon: Icon(Icons.error),
-          );
-          Navigator.of(context).pop();
-          setState(() {
-            _isLoading = false;
-          });
-        }
-        return;
-      }
+      if (isSpent) return _RedeemOutcome.alreadySpent;
 
       final operationId = await reissueEcash(
         federationId: widget.fed.federationId,
@@ -131,72 +196,17 @@ class _EcashRedeemPromptState extends State<EcashRedeemPrompt> {
         AppLogger.instance.warn(
           "Reissue submitted but could not be observed: $e",
         );
-        if (mounted) {
-          ToastService().show(
-            message: l10n.ecashRedeemStarted,
-            duration: const Duration(seconds: 3),
-            onTap: () {},
-            icon: Icon(Icons.check),
-          );
-          Navigator.of(context).pop();
-        }
-        return;
+        return _RedeemOutcome.submittedUnobserved;
       }
 
       // Judge the outcome on the reported result, not on whether an amount came
       // back. The amount is null for reasons unrelated to failure — an internal
       // reissue, or meta this build cannot read — so testing it reported
       // completed reissues as failures.
-      if (!result.$1) {
-        if (mounted) {
-          ToastService().show(
-            message: failureMessage,
-            duration: const Duration(seconds: 5),
-            onTap: () {},
-            icon: Icon(Icons.error),
-          );
-          Navigator.of(context).pop();
-          setState(() {
-            _isLoading = false;
-          });
-        }
-        return;
-      }
-
-      if (!mounted) return;
-
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder:
-              (context) => Success(
-                lightning: false,
-                received: true,
-                amountMsats: widget.amount,
-              ),
-        ),
-      );
-      await Future.delayed(const Duration(seconds: 4));
-      if (mounted) {
-        Navigator.of(context).popUntil((route) => route.isFirst);
-      }
+      return result.$1 ? _RedeemOutcome.redeemed : _RedeemOutcome.failed;
     } catch (e) {
       AppLogger.instance.error("Could not reissue Ecash $e");
-      if (mounted) {
-        ToastService().show(
-          message: failureMessage,
-          duration: const Duration(seconds: 5),
-          onTap: () {},
-          icon: Icon(Icons.error),
-        );
-        Navigator.of(context).pop();
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+      return _RedeemOutcome.failed;
     }
   }
 
