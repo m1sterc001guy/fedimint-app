@@ -468,7 +468,7 @@ class _JoinPainter extends CustomPainter {
         lock = _ease(Curves.easeOutBack, tf, sealAt - 220, sealAt - 40);
         reticle *= 1 - _progress(tf, sealAt - 40, sealAt);
       }
-      _paintReticle(canvas, l, t, _Reticle(reticle, lock: lock));
+      _paintReticle(canvas, l.focus, l.unit, t, _Reticle(reticle, lock: lock));
     } else {
       _paintImprint(
         canvas,

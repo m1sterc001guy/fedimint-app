@@ -16763,12 +16763,14 @@ impl SseDecode for crate::multimint::AwaitingConfsEvent {
         let mut var_outpoint = <String>::sse_decode(deserializer);
         let mut var_blockHeight = <u64>::sse_decode(deserializer);
         let mut var_needed = <u64>::sse_decode(deserializer);
+        let mut var_blocksRequired = <u64>::sse_decode(deserializer);
         let mut var_txid = <Option<String>>::sse_decode(deserializer);
         return crate::multimint::AwaitingConfsEvent {
             amount: var_amount,
             outpoint: var_outpoint,
             block_height: var_blockHeight,
             needed: var_needed,
+            blocks_required: var_blocksRequired,
             txid: var_txid,
         };
     }
@@ -20072,6 +20074,7 @@ impl flutter_rust_bridge::IntoDart for crate::multimint::AwaitingConfsEvent {
             self.outpoint.into_into_dart().into_dart(),
             self.block_height.into_into_dart().into_dart(),
             self.needed.into_into_dart().into_dart(),
+            self.blocks_required.into_into_dart().into_dart(),
             self.txid.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -22113,6 +22116,7 @@ impl SseEncode for crate::multimint::AwaitingConfsEvent {
         <String>::sse_encode(self.outpoint, serializer);
         <u64>::sse_encode(self.block_height, serializer);
         <u64>::sse_encode(self.needed, serializer);
+        <u64>::sse_encode(self.blocks_required, serializer);
         <Option<String>>::sse_encode(self.txid, serializer);
     }
 }

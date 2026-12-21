@@ -13903,14 +13903,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   AwaitingConfsEvent dco_decode_awaiting_confs_event(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return AwaitingConfsEvent(
       amount: dco_decode_u_64(arr[0]),
       outpoint: dco_decode_String(arr[1]),
       blockHeight: dco_decode_u_64(arr[2]),
       needed: dco_decode_u_64(arr[3]),
-      txid: dco_decode_opt_String(arr[4]),
+      blocksRequired: dco_decode_u_64(arr[4]),
+      txid: dco_decode_opt_String(arr[5]),
     );
   }
 
@@ -16759,12 +16760,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_outpoint = sse_decode_String(deserializer);
     var var_blockHeight = sse_decode_u_64(deserializer);
     var var_needed = sse_decode_u_64(deserializer);
+    var var_blocksRequired = sse_decode_u_64(deserializer);
     var var_txid = sse_decode_opt_String(deserializer);
     return AwaitingConfsEvent(
       amount: var_amount,
       outpoint: var_outpoint,
       blockHeight: var_blockHeight,
       needed: var_needed,
+      blocksRequired: var_blocksRequired,
       txid: var_txid,
     );
   }
@@ -20102,6 +20105,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.outpoint, serializer);
     sse_encode_u_64(self.blockHeight, serializer);
     sse_encode_u_64(self.needed, serializer);
+    sse_encode_u_64(self.blocksRequired, serializer);
     sse_encode_opt_String(self.txid, serializer);
   }
 

@@ -50,6 +50,12 @@ use crate::{
 /// overshooting this window takes hundreds of payments in one session.
 const V2_DEPOSIT_LOG_SCAN_LIMIT: u64 = 1_000;
 
+/// How far walletv2's consensus block count trails the chain:
+/// `BLOCK_COUNT_VOTE_DELAY` in fedimint-walletv2-server (its finality delay of
+/// 6, plus a block of slack), which the client crate does not export. A
+/// deposit's `needed` count starts from this once it is mined.
+const V2_BLOCK_COUNT_DELAY: u64 = 7;
+
 #[allow(clippy::type_complexity)]
 #[derive(Clone)]
 pub(crate) struct WalletHandler {
@@ -195,11 +201,16 @@ impl WalletHandler {
                     btc_out_point,
                 } => {
                     track_pegin_confirmation(
-                        federation_id,
-                        wallet_module.get_network(),
-                        btc_deposited,
-                        btc_out_point.txid,
-                        btc_out_point.to_string(),
+                        PeginDeposit {
+                            federation_id,
+                            network: wallet_module.get_network(),
+                            btc_deposited,
+                            txid: btc_out_point.txid,
+                            outpoint_label: btc_out_point.to_string(),
+                            // The guardians vote the chain's block count less
+                            // this.
+                            blocks_required: u64::from(wallet_module.get_finality_delay()),
+                        },
                         event_bus.clone(),
                         || async { Ok(wallet_module.api.fetch_consensus_block_count().await?) },
                     )
@@ -671,11 +682,14 @@ impl WalletHandler {
         .await;
 
         track_pegin_confirmation(
-            federation_id,
-            network,
-            value,
-            txid,
-            address,
+            PeginDeposit {
+                federation_id,
+                network,
+                btc_deposited: value,
+                txid,
+                outpoint_label: address,
+                blocks_required: V2_BLOCK_COUNT_DELAY,
+            },
             event_bus,
             || async { Ok(wallet_module.block_count().await?) },
         )
@@ -1292,6 +1306,22 @@ async fn discover_deposit(
     Err(anyhow::anyhow!("no deposit to {address} found yet"))
 }
 
+/// A peg-in deposit for [`track_pegin_confirmation`] to follow.
+pub(crate) struct PeginDeposit {
+    pub federation_id: FederationId,
+    pub network: bitcoin::Network,
+    pub btc_deposited: bitcoin::Amount,
+    pub txid: bitcoin::Txid,
+    /// The correlation key carried on every emitted deposit event so the UI can
+    /// group the states of a single deposit together. v1 uses the full
+    /// `txid:vout` string; v2 uses the receive address (the walletv2 event log
+    /// identifies deposits by address, not outpoint).
+    pub outpoint_label: String,
+    /// How far the federation's consensus block count trails the chain, which
+    /// is how many blocks the deposit waits for once mined.
+    pub blocks_required: u64,
+}
+
 /// Tracks a peg-in deposit from mempool detection through consensus
 /// confirmation, publishing `Mempool` and `AwaitingConfs` deposit events.
 ///
@@ -1299,17 +1329,8 @@ async fn discover_deposit(
 /// txid are surfaced differently by each module (the v1 deposit stream vs.
 /// esplora polling for v2), and consensus block height is fetched differently
 /// as well, so the caller supplies a `consensus_block_count` fetcher.
-///
-/// `outpoint_label` is the correlation key carried on every emitted deposit
-/// event so the UI can group the states of a single deposit together. v1 uses
-/// the full `txid:vout` string; v2 uses the receive address (the walletv2 event
-/// log identifies deposits by address, not outpoint).
 pub(crate) async fn track_pegin_confirmation<F, Fut>(
-    federation_id: FederationId,
-    network: bitcoin::Network,
-    btc_deposited: bitcoin::Amount,
-    txid: bitcoin::Txid,
-    outpoint_label: String,
+    deposit: PeginDeposit,
     event_bus: EventBus<MultimintEvent>,
     consensus_block_count: F,
 ) -> anyhow::Result<()>
@@ -1317,6 +1338,14 @@ where
     F: Fn() -> Fut,
     Fut: std::future::Future<Output = anyhow::Result<u64>>,
 {
+    let PeginDeposit {
+        federation_id,
+        network,
+        btc_deposited,
+        txid,
+        outpoint_label,
+        blocks_required,
+    } = deposit;
     let amount_msats = Amount::from_sats(btc_deposited.to_sat()).msats;
 
     info_to_flutter(format!(
@@ -1388,6 +1417,7 @@ where
                     outpoint: outpoint_label.clone(),
                     block_height: tx_height,
                     needed,
+                    blocks_required,
                     txid: Some(txid.to_string()),
                 }),
             )))

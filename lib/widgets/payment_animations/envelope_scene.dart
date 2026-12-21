@@ -193,7 +193,7 @@ void _paintEnvelope(
   final glint = f.glint;
   if (glint != null) _paintGlint(canvas, l, glint);
   final reticle = f.reticle;
-  if (reticle != null) _paintReticle(canvas, l, t, reticle);
+  if (reticle != null) _paintReticle(canvas, l.focus, l.unit, t, reticle);
 
   if (fading) canvas.restore();
   canvas.restore();
@@ -532,13 +532,19 @@ void _paintSealTrace(
 
 /// A targeting ring over the seal while the mint works. As it locks on, it
 /// closes in on the seal, its dashes join up and it turns white.
-void _paintReticle(Canvas canvas, _StageLayout l, double t, _Reticle reticle) {
+/// [c] is its centre and [r] the radius of what it is closing in on.
+void _paintReticle(
+  Canvas canvas,
+  Offset c,
+  double r,
+  double t,
+  _Reticle reticle,
+) {
   final alpha = reticle.alpha;
   if (alpha <= 0) return;
   final lock = reticle.lock;
   final color = Color.lerp(_neon, _ice, lock.clamp(0.0, 1.0))!;
-  final c = l.focus;
-  final radius = l.unit * _lerp(1.22, 1.04, lock);
+  final radius = r * _lerp(1.22, 1.04, lock);
   final dash =
       Paint()
         ..style = PaintingStyle.stroke
@@ -572,7 +578,7 @@ void _paintReticle(Canvas canvas, _StageLayout l, double t, _Reticle reticle) {
   }
   canvas.drawCircle(
     c,
-    l.unit * (0.95 + 0.05 * math.sin(t * 0.006)),
+    r * (0.95 + 0.05 * math.sin(t * 0.006)),
     Paint()..color = _neon.withValues(alpha: 0.07 * alpha),
   );
 }

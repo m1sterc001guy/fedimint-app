@@ -4,6 +4,7 @@ import 'package:ecashapp/db.dart';
 import 'package:ecashapp/extensions/build_context_l10n.dart';
 import 'package:ecashapp/providers/preferences_provider.dart';
 import 'package:ecashapp/utils.dart';
+import 'package:ecashapp/widgets/rolling_amount.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -19,6 +20,9 @@ class DashboardBalance extends StatelessWidget {
   final VoidCallback? onWalletTap;
   final double collapseProgress;
 
+  /// On the balance figure, for things that fly into it.
+  final GlobalKey? balanceKey;
+
   const DashboardBalance({
     super.key,
     required this.balanceMsats,
@@ -31,6 +35,7 @@ class DashboardBalance extends StatelessWidget {
     this.onLnAddressTap,
     this.onWalletTap,
     this.collapseProgress = 0.0,
+    this.balanceKey,
   });
 
   @override
@@ -42,6 +47,11 @@ class DashboardBalance extends StatelessWidget {
     );
     final showMsats = context.select<PreferencesProvider, bool>(
       (prefs) => prefs.showMsats,
+    );
+    // Read here: the formatter below runs inside the rolling amount's own
+    // build, where this widget's context can't be selected from.
+    final bitcoinDisplay = context.select<PreferencesProvider, BitcoinDisplay>(
+      (prefs) => prefs.bitcoinDisplay,
     );
     final fiatText = calculateFiatValue(
       btcPrices[fiatCurrency],
@@ -70,14 +80,14 @@ class DashboardBalance extends StatelessWidget {
                   if (onWalletTap != null)
                     SizedBox(width: lerpDouble(32, 24, t)),
                   Flexible(
-                    child: Text(
-                      formatBalance(
-                        balanceMsats,
-                        showMsats,
-                        context.select<PreferencesProvider, BitcoinDisplay>(
-                          (prefs) => prefs.bitcoinDisplay,
-                        ),
-                      ),
+                    // Counts up when funds arrive.
+                    child: RollingAmount(
+                      key: balanceKey,
+                      msats: balanceMsats,
+                      format:
+                          (msats) =>
+                              formatBalance(msats, showMsats, bitcoinDisplay),
+                      glowColor: Theme.of(context).colorScheme.primary,
                       style: Theme.of(context).textTheme.displayLarge?.copyWith(
                         color: Theme.of(context).colorScheme.primary,
                         fontWeight: FontWeight.bold,

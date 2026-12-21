@@ -1495,6 +1495,66 @@
     }
   },
 
+  "onchainMeltingNotes": "Turning your notes into bitcoin...",
+  "@onchainMeltingNotes": {},
+
+  "onchainGuardiansSigning": "The guardians are signing...",
+  "@onchainGuardiansSigning": {},
+
+  "onchainSent": "Sent on-chain",
+  "@onchainSent": {},
+
+  "onchainWaitingForConfirmation": "Waiting for a confirmation",
+  "@onchainWaitingForConfirmation": {},
+
+  "onchainWaitingForBlock": "Waiting for a block...",
+  "@onchainWaitingForBlock": {},
+
+  "onchainBlocksToGo": "{count, plural, =1{1 more block to go} other{{count} more blocks to go}}",
+  "@onchainBlocksToGo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "onchainMintingEcash": "Confirmed, minting your ecash...",
+  "@onchainMintingEcash": {},
+
+  "onchainDeposited": "Deposited",
+  "@onchainDeposited": {},
+
+  "onchainEtaMinutes": "about {minutes} min",
+  "@onchainEtaMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+
+  "onchainEtaHours": "about {hours} h",
+  "@onchainEtaHours": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+
+  "onchainEtaHoursMinutes": "about {hours} h {minutes} min",
+  "@onchainEtaHoursMinutes": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+
   "ecashCopiedToClipboard": "Ecash copied to clipboard",
   "@ecashCopiedToClipboard": {},
 

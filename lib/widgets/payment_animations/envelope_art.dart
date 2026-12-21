@@ -11,6 +11,8 @@ class _SceneArt {
     required this.stamp,
     required this.stampExtent,
     required this.notes,
+    required this.coin,
+    required this.coinExtent,
   });
 
   /// The stamp's imprint, in white so it can be tinted as it is drawn.
@@ -24,6 +26,10 @@ class _SceneArt {
   final double stampExtent;
 
   final List<ui.Image> notes;
+
+  /// A bitcoin, for the on-chain scenes; [_coinRadius] of the unit across.
+  final ui.Image coin;
+  final double coinExtent;
 
   static _SceneArt bake(
     _StageLayout layout,
@@ -47,6 +53,7 @@ class _SceneArt {
     final glowPad = r * 0.35;
     final stampExtent = r * 2.12;
     final noteSize = layout.noteSize;
+    final coinExtent = r * _coinRadius * 2;
     return _SceneArt._(
       seal: seal,
       sealExtent: sealExtent,
@@ -63,6 +70,17 @@ class _SceneArt {
         for (var i = 0; i < _kNoteCount; i++)
           _bake(noteSize, dpr, (canvas) => _paintNoteArt(canvas, noteSize, i)),
       ],
+      coin: _bake(
+        Size.square(coinExtent),
+        dpr,
+        (canvas) => _paintCoinArt(
+          canvas,
+          Offset(coinExtent / 2, coinExtent / 2),
+          coinExtent / 2,
+          font,
+        ),
+      ),
+      coinExtent: coinExtent,
     );
   }
 
@@ -73,6 +91,7 @@ class _SceneArt {
     for (final note in notes) {
       note.dispose();
     }
+    coin.dispose();
   }
 }
 
@@ -528,4 +547,88 @@ String _serial(int index) {
           random.nextInt(16).toRadixString(16).toUpperCase(),
       ].join();
   return '${digits.substring(0, 4)} ${digits.substring(4, 8)} ${digits.substring(8)}';
+}
+
+/// The coin's radius, in units.
+const double _coinRadius = 0.72;
+
+const Color _amber = Color(0xFFF7931A);
+
+/// A bitcoin: an orange coin with a reeded rim and the tilted ₿ on its face.
+void _paintCoinArt(Canvas canvas, Offset c, double r, String? font) {
+  canvas.drawCircle(
+    c,
+    r,
+    Paint()
+      ..shader = const RadialGradient(
+        center: Alignment(-0.3, -0.35),
+        colors: [Color(0xFFFFD58A), _amber, Color(0xFFB45F08)],
+        stops: [0, 0.55, 1],
+      ).createShader(Rect.fromCircle(center: c, radius: r)),
+  );
+  final reed =
+      Paint()
+        ..strokeWidth = r * 0.025
+        ..color = const Color(0xFF7A3E04).withValues(alpha: 0.45);
+  for (var i = 0; i < 60; i++) {
+    final a = i / 60 * math.pi * 2;
+    final d = Offset(math.cos(a), math.sin(a));
+    canvas.drawLine(c + d * r * 0.88, c + d * r * 0.98, reed);
+  }
+  canvas.drawCircle(
+    c,
+    r * 0.84,
+    Paint()
+      ..shader = const RadialGradient(
+        center: Alignment(0.3, 0.35),
+        colors: [Color(0xFFFFB347), Color(0xFFE07F0E)],
+      ).createShader(Rect.fromCircle(center: c, radius: r * 0.84)),
+  );
+  canvas.drawCircle(
+    c,
+    r * 0.84,
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = r * 0.03
+      ..color = const Color(0xFFFFE2A8).withValues(alpha: 0.7),
+  );
+
+  // The ₿: a B with two strokes through its top and bottom, tilted like the
+  // logo. Drawn from a plain B, which every font has.
+  canvas.save();
+  canvas.translate(c.dx, c.dy);
+  canvas.rotate(14 * math.pi / 180);
+  final b = TextPainter(
+    text: TextSpan(
+      text: 'B',
+      style: TextStyle(
+        fontFamily: font,
+        fontSize: r * 1.05,
+        fontWeight: FontWeight.w900,
+        color: const Color(0xFFFFF4DE),
+        height: 1,
+      ),
+    ),
+    textDirection: TextDirection.ltr,
+  )..layout();
+  final ink = Paint()..color = const Color(0xFFFFF4DE);
+  for (final x in [-0.17, 0.05]) {
+    for (final (y, h) in [(-0.56, 0.16), (0.4, 0.16)]) {
+      canvas.drawRect(Rect.fromLTWH(r * x, r * y, r * 0.08, r * h), ink);
+    }
+  }
+  b.paint(canvas, Offset(-b.width / 2 + r * 0.02, -b.height / 2));
+  b.dispose();
+  canvas.restore();
+
+  canvas.drawOval(
+    Rect.fromCenter(
+      center: c + Offset(-r * 0.36, -r * 0.42),
+      width: r * 0.7,
+      height: r * 0.38,
+    ),
+    Paint()
+      ..color = Colors.white.withValues(alpha: 0.35)
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.1),
+  );
 }

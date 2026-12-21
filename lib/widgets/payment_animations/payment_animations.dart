@@ -12,6 +12,10 @@
 /// Joining a federation: its guardians answering the wallet, linking up and
 /// forming the federation's seal.
 ///
+/// On-chain: notes melted into a bitcoin that drops into the next block when
+/// withdrawing, and a deposit's blocks stacking up until its bitcoin turns
+/// into notes.
+///
 /// All of them share the stage in `stage.dart`: the backdrop, the camera, the
 /// impact and its sparks.
 library;
@@ -26,12 +30,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+part 'deposit_arrival.dart';
+part 'deposit_block_bar.dart';
 part 'envelope_art.dart';
 part 'envelope_scene.dart';
 part 'federation_join_animation.dart';
 part 'lightning_receive_animation.dart';
 part 'lightning_scene.dart';
 part 'lightning_send_animation.dart';
+part 'onchain_deposit_animation.dart';
+part 'onchain_scene.dart';
+part 'onchain_send_animation.dart';
 part 'seal_animation.dart';
 part 'stage.dart';
 part 'unseal_animation.dart';

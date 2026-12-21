@@ -10,6 +10,7 @@ import 'package:ecashapp/providers/preferences_provider.dart';
 import 'package:ecashapp/success.dart';
 import 'package:ecashapp/utils.dart';
 import 'package:ecashapp/utils/pin_guard.dart';
+import 'package:ecashapp/widgets/payment_animations/payment_animations.dart';
 import 'package:ecashapp/extensions/build_context_l10n.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -46,6 +47,13 @@ class _OnchainSendState extends State<OnchainSend> {
   WithdrawFees? _fees;
   bool _loadingFees = false;
   bool _withdrawing = false;
+
+  /// The withdrawal animation is playing in place of the form. It runs on past
+  /// [_withdrawing], until its finale has played.
+  bool _animating = false;
+
+  /// The amount sent, once the transaction is out, for the animation's finale.
+  String? _sentAmount;
 
   /// Re-entrancy guard for [_withdraw], covering the PIN-prompt gap that
   /// [_withdrawing] leaves open.
@@ -190,7 +198,10 @@ class _OnchainSendState extends State<OnchainSend> {
       if (!mounted) return;
 
       _quoteTimer?.cancel();
-      setState(() => _withdrawing = true);
+      setState(() {
+        _withdrawing = true;
+        _animating = !MediaQuery.disableAnimationsOf(context);
+      });
 
       await _performWithdraw();
     } finally {
@@ -213,16 +224,26 @@ class _OnchainSendState extends State<OnchainSend> {
         operationId: operationId,
       );
 
-      if (mounted) {
+      final amountMsats =
+          (_actualWithdrawalAmount ?? widget.amountSats) * BigInt.from(1000);
+      if (mounted && _animating) {
+        // The animation plays its finale, then leaves as the success screen
+        // did.
+        setState(() {
+          _sentAmount = formatBalance(
+            amountMsats,
+            false,
+            context.read<PreferencesProvider>().bitcoinDisplay,
+          );
+        });
+      } else if (mounted) {
         Navigator.of(context).push(
           MaterialPageRoute(
             builder:
                 (context) => Success(
                   lightning: false,
                   received: false,
-                  amountMsats:
-                      (_actualWithdrawalAmount ?? widget.amountSats) *
-                      BigInt.from(1000),
+                  amountMsats: amountMsats,
                   txid: txid,
                   onCompleted: widget.onWithdrawCompleted,
                 ),
@@ -231,7 +252,10 @@ class _OnchainSendState extends State<OnchainSend> {
       }
     } catch (e) {
       AppLogger.instance.error('Failed to withdraw: $e');
-      if (mounted) showErrorToast(context, e);
+      if (mounted) {
+        showErrorToast(context, e);
+        setState(() => _animating = false);
+      }
     } finally {
       if (mounted) {
         setState(() => _withdrawing = false);
@@ -248,6 +272,32 @@ class _OnchainSendState extends State<OnchainSend> {
 
   @override
   Widget build(BuildContext context) {
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 350),
+      layoutBuilder:
+          (current, previous) => Stack(
+            alignment: Alignment.topCenter,
+            children: [...previous, if (current != null) current],
+          ),
+      child:
+          _animating
+              ? OnchainSendAnimation(
+                key: const ValueKey('animation'),
+                sentAmount: _sentAmount,
+                federationName: widget.fed.federationName,
+                onDone: () {
+                  widget.onWithdrawCompleted?.call();
+                  Navigator.of(context).popUntil((route) => route.isFirst);
+                },
+              )
+              : KeyedSubtree(
+                key: const ValueKey('form'),
+                child: _buildForm(context),
+              ),
+    );
+  }
+
+  Widget _buildForm(BuildContext context) {
     final bitcoinDisplay = context.select<PreferencesProvider, BitcoinDisplay>(
       (prefs) => prefs.bitcoinDisplay,
     );

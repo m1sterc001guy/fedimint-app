@@ -29,6 +29,8 @@ import 'package:ecashapp/widgets/empty_transactions.dart';
 import 'package:ecashapp/widgets/federation_expiry_banner.dart';
 import 'package:ecashapp/widgets/glass_nav_bar.dart';
 import 'package:ecashapp/widgets/leave_federation_dialog.dart';
+import 'package:ecashapp/widgets/payment_animations/payment_animations.dart';
+import 'package:ecashapp/widgets/pending_deposit_details.dart';
 import 'package:ecashapp/widgets/pending_deposit_item.dart';
 import 'package:ecashapp/widgets/transaction_item.dart';
 
@@ -93,6 +95,11 @@ class _DashboardState extends State<Dashboard> {
   bool _isUserDragScroll = false;
 
   final Map<String, DepositEventKind> _depositMap = {};
+
+  /// On each pending row's coin, by outpoint, and on the balance figure, so a
+  /// deposit arriving can be shown flying from one to the other.
+  final Map<String, GlobalKey> _depositCoinKeys = {};
+  final GlobalKey _balanceKey = GlobalKey();
   late final StreamSubscription<DepositEventKind> _depositSubscription;
 
   late Stream<MultimintEvent> events;
@@ -127,14 +134,36 @@ class _DashboardState extends State<Dashboard> {
       }
       if (!mounted) return;
       if (e is DepositEventKind_Claimed) {
-        setState(() => _depositMap.remove(txOutpoint));
-        // Delay to ensure the claimed deposit is in the operation log
-        Timer(const Duration(milliseconds: 100), () {
-          if (mounted) {
-            _loadBalance();
-            _loadRecentTransactions();
-          }
-        });
+        // Where the row's coin is, read before the row goes.
+        final from = _visibleDepositCoin(_depositCoinKeys.remove(txOutpoint));
+        void removeRow() {
+          if (mounted) setState(() => _depositMap.remove(txOutpoint));
+        }
+
+        void reload() {
+          if (!mounted) return;
+          _loadBalance();
+          _loadRecentTransactions();
+        }
+
+        final to = _rectOf(_balanceKey);
+        if (from != null && to != null && _canShowArrival) {
+          // The balance counts up as the notes land in it, and by then the
+          // claimed deposit is in the operation log.
+          showDepositArrival(
+            context: context,
+            from: from,
+            to: to,
+            onLanded: reload,
+          );
+          // The row stays until its coin has burst out of it, or the next
+          // row would slide up under the coin.
+          Timer(depositArrivalBurst, removeRow);
+        } else {
+          removeRow();
+          // Delay to ensure the claimed deposit is in the operation log
+          Timer(const Duration(milliseconds: 100), reload);
+        }
       } else {
         setState(() => _depositMap[txOutpoint] = e);
       }
@@ -223,6 +252,30 @@ class _DashboardState extends State<Dashboard> {
 
   void _scheduleAction(VoidCallback action) {
     setState(() => _pendingAction = action);
+  }
+
+  /// Whether this screen is in front and the app open, so a deposit arriving
+  /// can be shown.
+  bool get _canShowArrival =>
+      (ModalRoute.of(context)?.isCurrent ?? false) &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+
+  Rect? _rectOf(GlobalKey key) {
+    final box = key.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+    return box.localToGlobal(Offset.zero) & box.size;
+  }
+
+  /// The centre of a pending row's coin, if it is on screen below the
+  /// balance's header rather than scrolled away or under it.
+  Offset? _visibleDepositCoin(GlobalKey? key) {
+    if (key == null) return null;
+    final coin = _rectOf(key)?.center;
+    final header = _rectOf(_balanceKey);
+    if (coin == null || header == null) return null;
+    final screen = MediaQuery.sizeOf(context);
+    if (coin.dy <= header.bottom || coin.dy >= screen.height) return null;
+    return coin;
   }
 
   Future<void> _loadBalance() async {
@@ -676,6 +729,7 @@ class _DashboardState extends State<Dashboard> {
                                         )
                                         : null,
                                 onWalletTap: _openMyWallet,
+                                balanceKey: _balanceKey,
                                 backgroundColor:
                                     Theme.of(context).scaffoldBackgroundColor,
                               ),
@@ -800,9 +854,14 @@ class _DashboardState extends State<Dashboard> {
                                 delegate: SliverChildBuilderDelegate(
                                   (context, index) {
                                     if (index < _pendingDeposits.length) {
+                                      final event = _pendingDeposits[index];
                                       return PendingDepositItem(
-                                        event: _pendingDeposits[index],
+                                        event: event,
                                         fed: widget.fed,
+                                        coinKey: _depositCoinKeys.putIfAbsent(
+                                          depositOutpoint(event),
+                                          GlobalKey.new,
+                                        ),
                                       );
                                     }
                                     final tx =
@@ -878,6 +937,7 @@ class _DashboardBalanceHeader extends SliverPersistentHeaderDelegate {
   final LightningAddressConfig? lnAddressConfig;
   final VoidCallback? onLnAddressTap;
   final VoidCallback? onWalletTap;
+  final GlobalKey balanceKey;
   final Color backgroundColor;
 
   /// Guardian-announced shutdown. The banner shows when either is set.
@@ -906,6 +966,7 @@ class _DashboardBalanceHeader extends SliverPersistentHeaderDelegate {
     required this.lnAddressConfig,
     required this.onLnAddressTap,
     required this.onWalletTap,
+    required this.balanceKey,
     required this.backgroundColor,
   });
 
@@ -942,6 +1003,7 @@ class _DashboardBalanceHeader extends SliverPersistentHeaderDelegate {
                     onLnAddressTap: onLnAddressTap,
                     onWalletTap: onWalletTap,
                     collapseProgress: t,
+                    balanceKey: balanceKey,
                   ),
                 ),
               ),

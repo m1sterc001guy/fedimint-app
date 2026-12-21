@@ -614,6 +614,11 @@ class AwaitingConfsEvent {
   final String outpoint;
   final BigInt blockHeight;
   final BigInt needed;
+
+  /// How many blocks after the deposit's own the federation waits for
+  /// before it counts the deposit. `needed` counts down from about this
+  /// once the deposit is mined, so the UI can show how far it has got.
+  final BigInt blocksRequired;
   final String? txid;
 
   const AwaitingConfsEvent({
@@ -621,6 +626,7 @@ class AwaitingConfsEvent {
     required this.outpoint,
     required this.blockHeight,
     required this.needed,
+    required this.blocksRequired,
     this.txid,
   });
 
@@ -630,6 +636,7 @@ class AwaitingConfsEvent {
       outpoint.hashCode ^
       blockHeight.hashCode ^
       needed.hashCode ^
+      blocksRequired.hashCode ^
       txid.hashCode;
 
   @override
@@ -641,6 +648,7 @@ class AwaitingConfsEvent {
           outpoint == other.outpoint &&
           blockHeight == other.blockHeight &&
           needed == other.needed &&
+          blocksRequired == other.blocksRequired &&
           txid == other.txid;
 }
 

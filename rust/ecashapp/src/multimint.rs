@@ -763,6 +763,10 @@ pub struct AwaitingConfsEvent {
     pub outpoint: String,
     pub block_height: u64,
     pub needed: u64,
+    /// How many blocks after the deposit's own the federation waits for
+    /// before it counts the deposit. `needed` counts down from about this
+    /// once the deposit is mined, so the UI can show how far it has got.
+    pub blocks_required: u64,
     pub txid: Option<String>,
 }
 
