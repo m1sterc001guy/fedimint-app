@@ -1480,6 +1480,21 @@
   "lightningReceived": "Received over Lightning",
   "@lightningReceived": {},
 
+  "joinConnectingToGuardians": "Connecting to the guardians...",
+  "@joinConnectingToGuardians": {},
+
+  "federationJoined": "Joined",
+  "@federationJoined": {},
+
+  "joinSecuredByGuardians": "{count, plural, =1{Secured by 1 guardian} other{Secured by {count} guardians}}",
+  "@joinSecuredByGuardians": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
   "ecashCopiedToClipboard": "Ecash copied to clipboard",
   "@ecashCopiedToClipboard": {},
 

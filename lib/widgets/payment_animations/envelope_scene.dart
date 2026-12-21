@@ -14,6 +14,7 @@ class _NoteLayer {
 /// The mint's mark on the flap.
 class _Imprint {
   const _Imprint({
+    this.rotation = _kImprintRotation,
     this.scale = 1,
     this.alpha = 1,
     required this.bloom,
@@ -22,6 +23,7 @@ class _Imprint {
     this.shatter = 0,
   });
 
+  final double rotation;
   final double scale;
   final double alpha;
 
@@ -530,13 +532,13 @@ void _paintSealTrace(
 
 /// A targeting ring over the seal while the mint works. As it locks on, it
 /// closes in on the seal, its dashes join up and it turns white.
-void _paintReticle(Canvas canvas, _SceneLayout l, double t, _Reticle reticle) {
+void _paintReticle(Canvas canvas, _StageLayout l, double t, _Reticle reticle) {
   final alpha = reticle.alpha;
   if (alpha <= 0) return;
   final lock = reticle.lock;
   final color = Color.lerp(_neon, _ice, lock.clamp(0.0, 1.0))!;
-  final c = l.sealCenter;
-  final radius = l.sealRadius * _lerp(1.22, 1.04, lock);
+  final c = l.focus;
+  final radius = l.unit * _lerp(1.22, 1.04, lock);
   final dash =
       Paint()
         ..style = PaintingStyle.stroke
@@ -570,7 +572,7 @@ void _paintReticle(Canvas canvas, _SceneLayout l, double t, _Reticle reticle) {
   }
   canvas.drawCircle(
     c,
-    l.sealRadius * (0.95 + 0.05 * math.sin(t * 0.006)),
+    l.unit * (0.95 + 0.05 * math.sin(t * 0.006)),
     Paint()..color = _neon.withValues(alpha: 0.07 * alpha),
   );
 }
@@ -613,7 +615,7 @@ void _paintGlint(Canvas canvas, _SceneLayout l, double g) {
 /// blue. When a redeem breaks it, it cracks and then flies apart.
 void _paintImprint(
   Canvas canvas,
-  _SceneLayout l,
+  _StageLayout l,
   _SceneArt art,
   _Imprint imprint,
 ) {
@@ -624,18 +626,18 @@ void _paintImprint(
   _drawImageCentered(
     canvas,
     art.sealGlow,
-    l.sealCenter,
+    l.focus,
     art.sealGlowExtent,
-    rotation: _kImprintRotation,
+    rotation: imprint.rotation,
     scale: imprint.scale,
     paint: _tint(_neon, imprint.bloom.clamp(0.0, 1.0)),
   );
   _drawImageCentered(
     canvas,
     art.seal,
-    l.sealCenter,
+    l.focus,
     art.sealExtent,
-    rotation: _kImprintRotation,
+    rotation: imprint.rotation,
     scale: imprint.scale,
     paint: _tint(_neon, imprint.alpha),
   );
@@ -643,9 +645,9 @@ void _paintImprint(
     _drawImageCentered(
       canvas,
       art.seal,
-      l.sealCenter,
+      l.focus,
       art.sealExtent,
-      rotation: _kImprintRotation,
+      rotation: imprint.rotation,
       scale: imprint.scale,
       paint: _tint(_ice, imprint.heat * imprint.alpha),
     );
@@ -693,8 +695,8 @@ final List<(double, double)> _shardMotion = () {
   ];
 }();
 
-void _paintCracks(Canvas canvas, _SceneLayout l, double crack) {
-  final r = l.sealRadius;
+void _paintCracks(Canvas canvas, _StageLayout l, double crack) {
+  final r = l.unit;
   final glow =
       Paint()
         ..style = PaintingStyle.stroke
@@ -711,7 +713,7 @@ void _paintCracks(Canvas canvas, _SceneLayout l, double crack) {
         ..strokeJoin = StrokeJoin.round
         ..color = Colors.white;
   canvas.save();
-  canvas.translate(l.sealCenter.dx, l.sealCenter.dy);
+  canvas.translate(l.focus.dx, l.focus.dy);
   canvas.rotate(_kImprintRotation);
   for (final c in _cracks) {
     // Each crack runs out from the centre as [crack] grows.
@@ -754,11 +756,11 @@ Path _shardPath(int k, double r) {
 
 void _paintShards(
   Canvas canvas,
-  _SceneLayout l,
+  _StageLayout l,
   _SceneArt art,
   _Imprint imprint,
 ) {
-  final r = l.sealRadius;
+  final r = l.unit;
   final s = imprint.shatter;
   final fly = Curves.easeOutCubic.transform(s);
   final alpha = math.pow(1 - s, 2).toDouble() * imprint.alpha;
@@ -779,7 +781,7 @@ void _paintShards(
     final shard = _shardPath(k, r);
 
     canvas.save();
-    canvas.translate(l.sealCenter.dx, l.sealCenter.dy);
+    canvas.translate(l.focus.dx, l.focus.dy);
     canvas.rotate(_kImprintRotation);
     canvas.translate(away.dx + centroid.dx, away.dy + centroid.dy);
     canvas.rotate(spin * fly);

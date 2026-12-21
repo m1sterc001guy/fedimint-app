@@ -9,6 +9,9 @@
 /// Lightning: notes burned into a bolt that the gateway sends on when paying,
 /// and a bolt struck into the gateway and minted into notes when receiving.
 ///
+/// Joining a federation: its guardians answering the wallet, linking up and
+/// forming the federation's seal.
+///
 /// All of them share the stage in `stage.dart`: the backdrop, the camera, the
 /// impact and its sparks.
 library;
@@ -25,6 +28,7 @@ import 'package:flutter/services.dart';
 
 part 'envelope_art.dart';
 part 'envelope_scene.dart';
+part 'federation_join_animation.dart';
 part 'lightning_receive_animation.dart';
 part 'lightning_scene.dart';
 part 'lightning_send_animation.dart';
@@ -295,8 +299,13 @@ abstract class _SceneState<T extends StatefulWidget, L extends _StageLayout>
     );
   }
 
-  /// The final caption: a title over the amount and the federation.
-  Widget resultCaption({required String title, required Widget amount}) {
+  /// The final caption: a title over the amount and, unless told otherwise,
+  /// the federation.
+  Widget resultCaption({
+    required String title,
+    required Widget amount,
+    String? subtitle,
+  }) {
     return Column(
       key: const ValueKey('result'),
       mainAxisSize: MainAxisSize.min,
@@ -320,7 +329,7 @@ abstract class _SceneState<T extends StatefulWidget, L extends _StageLayout>
         FittedBox(fit: BoxFit.scaleDown, child: amount),
         const SizedBox(height: 6),
         Text(
-          federationName,
+          subtitle ?? federationName,
           textAlign: TextAlign.center,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,

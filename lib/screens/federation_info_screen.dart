@@ -11,6 +11,7 @@ import 'package:ecashapp/utils.dart';
 import 'package:ecashapp/widgets/federation_expiry_banner.dart';
 import 'package:ecashapp/widgets/gateways.dart';
 import 'package:ecashapp/widgets/leave_federation_dialog.dart';
+import 'package:ecashapp/widgets/payment_animations/payment_animations.dart';
 import 'package:flutter/material.dart';
 
 enum _InfoSection { guardians, utxos, gateways }
@@ -65,6 +66,13 @@ class _FederationInfoScreenState extends State<FederationInfoScreen> {
       ValueNotifier(const {});
   _InfoSection _selectedSection = _InfoSection.guardians;
   bool _isJoining = false;
+
+  /// The join animation is playing in place of the screen.
+  bool _joinAnimating = false;
+
+  /// What the screen closes with once the join animation has played: the
+  /// joined federation, and whether it is recovering.
+  (FederationSelector, bool)? _joined;
 
   // Resolved federation data. Populated immediately from the widget when the
   // caller already has it, or after [_loadMeta] succeeds for a joinable preview.
@@ -241,6 +249,7 @@ class _FederationInfoScreenState extends State<FederationInfoScreen> {
   Future<void> _onJoinPressed(bool recover) async {
     setState(() {
       _isJoining = true;
+      _joinAnimating = !MediaQuery.disableAnimationsOf(context);
     });
 
     try {
@@ -277,11 +286,17 @@ class _FederationInfoScreenState extends State<FederationInfoScreen> {
       }
 
       if (mounted) {
-        Navigator.of(context).pop((fed, recover));
+        if (_joinAnimating) {
+          // The animation plays its finale, then closes the screen with this.
+          setState(() => _joined = (fed, recover));
+        } else {
+          Navigator.of(context).pop((fed, recover));
+        }
       }
     } catch (e) {
       AppLogger.instance.error('Could not join federation $e');
       if (mounted) {
+        setState(() => _joinAnimating = false);
         ToastService().show(
           message: context.l10n.couldNotJoinFederation,
           duration: const Duration(seconds: 5),
@@ -674,6 +689,25 @@ class _FederationInfoScreenState extends State<FederationInfoScreen> {
     }
   }
 
+  /// Shown in place of the screen while joining. The guardians come from the
+  /// live status stream, so they light up as they are seen online.
+  Widget _buildJoinAnimation() {
+    // In a fixed order, so each guardian keeps its place in the ring as
+    // updates arrive.
+    final peers = [...?_peers.value]
+      ..sort((a, b) => a.peerId.compareTo(b.peerId));
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: FederationJoinAnimation(
+        federationName: _fed!.federationName,
+        guardians: [for (final p in peers) (name: p.name, online: p.online)],
+        threshold: threshold(peers.length),
+        joined: _joined != null,
+        onDone: () => Navigator.of(context).pop(_joined),
+      ),
+    );
+  }
+
   Widget _buildJoinButtons(ThemeData theme) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -781,6 +815,8 @@ class _FederationInfoScreenState extends State<FederationInfoScreen> {
     if (_fed == null) {
       return _buildLoadingOrError(theme);
     }
+
+    if (_joinAnimating) return _buildJoinAnimation();
 
     final totalGuardians = _peers.value?.length ?? 0;
     final thresh = threshold(totalGuardians);
