@@ -1,6 +1,6 @@
 /// The ecash envelope animations: notes sealed into an envelope and stamped
-/// by the mint when sending, and the seal broken and the notes taken out when
-/// redeeming.
+/// by the mint when sending, played inside the send sheet, and the seal broken
+/// and the notes taken out when redeeming, played over the whole screen.
 ///
 /// Both scenes are painted in code. Each turns its own timeline into an
 /// [_EnvelopeFrame] per frame, and the shared painting in
@@ -34,8 +34,20 @@ const Color _paperDark = Color(0xFF0A1B28);
 const Color _paperMid = Color(0xFF102A3D);
 const Color _paperLight = Color(0xFF1A3D55);
 
+/// Where a scene plays: over the whole screen, or inside a bottom sheet with
+/// the sheet's own background around it.
+enum _Stage { fullScreen, sheet }
+
+/// A scene in a sheet is this tall for each unit of width, when its parent
+/// leaves the height open...
+const double _kSheetSceneAspect = 1.45;
+
+/// ...but no taller than this share of the screen, so it fits inside the
+/// sheet.
+const double _kSheetSceneMaxScreenShare = 0.66;
+
 /// Shows [scene] over everything, fading in and out. Completes when the scene
-/// has closed its route.
+/// has closed its route with [_closeOwnRoute].
 Future<void> _pushScene(BuildContext context, Widget scene) {
   return Navigator.of(context, rootNavigator: true).push(
     PageRouteBuilder<void>(
@@ -52,8 +64,20 @@ Future<void> _pushScene(BuildContext context, Widget scene) {
   );
 }
 
+/// Removes the route [context] is in, even if something has been pushed on
+/// top of it meanwhile.
+void _closeOwnRoute(BuildContext context) {
+  final route = ModalRoute.of(context);
+  if (route == null || !route.isActive) return;
+  if (route.isCurrent) {
+    Navigator.of(context).pop();
+  } else {
+    Navigator.of(context).removeRoute(route);
+  }
+}
+
 /// What both scenes share: a ticking clock, the baked artwork, the captions,
-/// and closing their own route.
+/// and finishing once.
 abstract class _EnvelopeSceneState<T extends StatefulWidget> extends State<T>
     with SingleTickerProviderStateMixin<T> {
   final _SceneClock clock = _SceneClock();
@@ -61,7 +85,7 @@ abstract class _EnvelopeSceneState<T extends StatefulWidget> extends State<T>
   bool _closing = false;
 
   _SceneArt? _art;
-  Size? _artSize;
+  Size? _artEnvelope;
   double? _artDpr;
   String? _artFont;
 
@@ -74,7 +98,12 @@ abstract class _EnvelopeSceneState<T extends StatefulWidget> extends State<T>
   /// Whether the final caption is up.
   bool get showsResult;
 
+  _Stage get stage;
+
   void onTick(double t);
+
+  /// Called once, when the scene ends or is skipped.
+  void onFinished();
 
   CustomPainter createPainter(
     BuildContext context,
@@ -105,20 +134,14 @@ abstract class _EnvelopeSceneState<T extends StatefulWidget> extends State<T>
   void close() {
     if (_closing || !mounted) return;
     _closing = true;
-    final route = ModalRoute.of(context);
-    if (route == null || !route.isActive) return;
-    // Something may have been pushed on top meanwhile (a tap-to-send success
-    // pops everything instead); remove just this overlay either way.
-    if (route.isCurrent) {
-      Navigator.of(context).pop();
-    } else {
-      Navigator.of(context).removeRoute(route);
-    }
+    onFinished();
   }
 
   _SceneArt? _artFor(_SceneLayout layout, double dpr, String? font) {
+    // The artwork is sized to the envelope, which the text size can change in
+    // a sheet.
     if (_art != null &&
-        _artSize == layout.size &&
+        _artEnvelope == layout.envelope.size &&
         _artDpr == dpr &&
         _artFont == font) {
       return _art;
@@ -127,7 +150,7 @@ abstract class _EnvelopeSceneState<T extends StatefulWidget> extends State<T>
     _art = null;
     if (layout.size.isEmpty) return null;
     _art = _SceneArt.bake(layout, dpr, federationName, font);
-    _artSize = layout.size;
+    _artEnvelope = layout.envelope.size;
     _artDpr = dpr;
     _artFont = font;
     return _art;
@@ -138,7 +161,10 @@ abstract class _EnvelopeSceneState<T extends StatefulWidget> extends State<T>
     final dpr = MediaQuery.devicePixelRatioOf(context);
     // The lettering baked into the artwork matches the rest of the app's text.
     final font = Theme.of(context).textTheme.bodyMedium?.fontFamily;
-    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final hintBottom = switch (stage) {
+      _Stage.fullScreen => MediaQuery.paddingOf(context).bottom + 28,
+      _Stage.sheet => 12.0,
+    };
     return Material(
       color: Colors.transparent,
       child: GestureDetector(
@@ -149,43 +175,73 @@ abstract class _EnvelopeSceneState<T extends StatefulWidget> extends State<T>
         },
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final layout = _SceneLayout(constraints.biggest);
-            final art = _artFor(layout, dpr, font);
-            return Stack(
-              children: [
-                Positioned.fill(
-                  child: RepaintBoundary(
-                    child: CustomPaint(
-                      painter: createPainter(context, layout, art),
-                    ),
+            // In a sheet's scroll view the height is open, so take one that
+            // suits the width.
+            final size = Size(
+              constraints.maxWidth,
+              constraints.hasBoundedHeight
+                  ? constraints.maxHeight
+                  : math.min(
+                    constraints.maxWidth * _kSheetSceneAspect,
+                    MediaQuery.sizeOf(context).height *
+                        _kSheetSceneMaxScreenShare,
                   ),
-                ),
-                Positioned(
-                  left: 24,
-                  right: 24,
-                  top: layout.captionTop,
-                  child: buildCaption(context),
-                ),
-                Positioned(
-                  left: 24,
-                  right: 24,
-                  bottom: bottomInset + 28,
-                  child: AnimatedOpacity(
-                    opacity: showsResult ? 1 : 0,
-                    duration: const Duration(milliseconds: 600),
-                    child: Text(
-                      context.l10n.tapToContinue,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Colors.white38,
-                        fontSize: 13,
-                        letterSpacing: 0.4,
+            );
+            final layout = _SceneLayout(
+              size,
+              stage,
+              MediaQuery.textScalerOf(context),
+            );
+            final art = _artFor(layout, dpr, font);
+            final scene = SizedBox.fromSize(
+              size: size,
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: RepaintBoundary(
+                      child: CustomPaint(
+                        painter: createPainter(context, layout, art),
                       ),
                     ),
                   ),
-                ),
-              ],
+                  Positioned(
+                    left: 24,
+                    right: 24,
+                    top: layout.captionTop,
+                    child: buildCaption(context),
+                  ),
+                  Positioned(
+                    left: 24,
+                    right: 24,
+                    bottom: hintBottom,
+                    child: AnimatedOpacity(
+                      opacity: showsResult ? 1 : 0,
+                      duration: const Duration(milliseconds: 600),
+                      child: Text(
+                        context.l10n.tapToContinue,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white38,
+                          fontSize: 13,
+                          letterSpacing: 0.4,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             );
+            return switch (stage) {
+              _Stage.fullScreen => scene,
+              // Notes fly in from above and the shockwave spreads past the
+              // stage, but must not cross the top of the sheet's content onto
+              // its grab handle and the screen behind. The sides are the
+              // screen's, and the bottom has the sheet below it.
+              _Stage.sheet => ClipRect(
+                clipper: const _BelowTopClipper(),
+                child: scene,
+              ),
+            };
           },
         ),
       ),
@@ -239,18 +295,23 @@ abstract class _EnvelopeSceneState<T extends StatefulWidget> extends State<T>
       key: const ValueKey('result'),
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          title.toUpperCase(),
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            color: _neon,
-            fontSize: _kTitleFontSize,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 3,
+        // One line each, shrunk to fit rather than wrapped, so a long amount
+        // or a large text size can't push into what is below.
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            title.toUpperCase(),
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: _neon,
+              fontSize: _kTitleFontSize,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 3,
+            ),
           ),
         ),
         const SizedBox(height: _kTitleGap),
-        amount,
+        FittedBox(fit: BoxFit.scaleDown, child: amount),
         const SizedBox(height: 6),
         Text(
           federationName,
@@ -284,6 +345,18 @@ TextStyle _amountStyle({double glow = 0}) {
   );
 }
 
+/// Clips only what is above the top edge.
+class _BelowTopClipper extends CustomClipper<Rect> {
+  const _BelowTopClipper();
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTRB(-size.width, 0, size.width * 2, size.height * 3);
+
+  @override
+  bool shouldReclip(_BelowTopClipper oldClipper) => false;
+}
+
 /// The time the painters draw, plus when the scene's ending started (null
 /// until the mint has answered). Notifies on every tick.
 class _SceneClock extends ChangeNotifier {
@@ -299,23 +372,57 @@ class _SceneClock extends ChangeNotifier {
 /// Where everything sits, derived from the screen size alone so the painters
 /// and the captions agree.
 class _SceneLayout {
-  _SceneLayout(this.size) : envelope = _envelopeFor(size);
+  _SceneLayout(this.size, this.stage, TextScaler textScaler)
+    : envelope = _envelopeFor(size, stage, textScaler);
 
   final Size size;
+  final _Stage stage;
   final Rect envelope;
 
-  static Rect _envelopeFor(Size size) {
-    // Capped by height too, so the open flap and captions fit in landscape.
-    final width = math.min(
-      math.min(size.width * 0.74, 340.0),
-      size.height * 0.42,
-    );
-    return Rect.fromCenter(
-      center: Offset(size.width / 2, size.height * 0.42),
-      width: width,
-      height: width * 0.64,
-    );
+  static Rect _envelopeFor(Size size, _Stage stage, TextScaler textScaler) {
+    switch (stage) {
+      case _Stage.fullScreen:
+        // Capped by height too, so the open flap and captions fit in
+        // landscape.
+        final width = math.min(
+          math.min(size.width * 0.74, 340.0),
+          size.height * 0.42,
+        );
+        return Rect.fromCenter(
+          center: Offset(size.width / 2, size.height * 0.42),
+          width: width,
+          height: width * 0.64,
+        );
+      case _Stage.sheet:
+        // A sheet has no margins to borrow, so the envelope sits as high as
+        // the open flap allows. In envelope widths: the flap and the notes
+        // hovering over it need 0.42 above, the envelope is 0.64 tall, and the
+        // caption starts 0.19 below it.
+        const above = 0.42;
+        const span = above + 0.64 + 0.19;
+        // In pixels: the caption and "tap to continue", which grow with the
+        // text size, and the gaps around them, which don't.
+        final captionRoom = 50 + textScaler.scale(100);
+        final width = math.max(
+          48.0,
+          math.min(
+            math.min(size.width * 0.74, 340.0),
+            (size.height - captionRoom) / span,
+          ),
+        );
+        return Rect.fromLTWH(
+          (size.width - width) / 2,
+          width * above + 8,
+          width,
+          width * 0.64,
+        );
+    }
   }
+
+  /// In a sheet, how far from the seal the backdrop reaches before it has
+  /// faded into the sheet's background: no further than the stage's sides or
+  /// top.
+  double get sheetReach => math.min(size.width / 2, sealCenter.dy);
 
   double get sealRadius => envelope.width * 0.19;
   Offset get sealCenter =>

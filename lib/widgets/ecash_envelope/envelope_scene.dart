@@ -197,14 +197,21 @@ void _paintEnvelope(
   canvas.restore();
 }
 
+/// The stage: a glow behind the envelope, a dot grid and drifting motes. Over
+/// the whole screen it fills it; in a sheet it has no edges, everything fading
+/// into the sheet's own background before the stage's bounds.
 void _paintBackdrop(Canvas canvas, _SceneLayout l, double t, double? ti) {
+  final sheet = l.stage == _Stage.sheet;
   final bounds = Offset.zero & l.size;
-  canvas.drawRect(bounds, Paint()..color = Colors.black);
+  if (!sheet) canvas.drawRect(bounds, Paint()..color = Colors.black);
 
   final center = l.envelope.center;
   final boost = ti == null ? 0.0 : 0.35 * math.exp(-ti / 450);
+  // In a sheet the glow fades out by the stage's top edge, and may spill past
+  // its sides, which are within the sheet's.
+  final glowRadius = sheet ? center.dy : l.size.longestSide * 0.7;
   canvas.drawRect(
-    bounds,
+    sheet ? Rect.fromCircle(center: center, radius: glowRadius) : bounds,
     Paint()
       ..shader = RadialGradient(
         colors: [
@@ -213,23 +220,26 @@ void _paintBackdrop(Canvas canvas, _SceneLayout l, double t, double? ti) {
           ).withValues(alpha: (0.5 + boost).clamp(0.0, 1.0)),
           const Color(0x000E3D5A),
         ],
-      ).createShader(
-        Rect.fromCircle(center: center, radius: l.size.longestSide * 0.7),
-      ),
+      ).createShader(Rect.fromCircle(center: center, radius: glowRadius)),
   );
 
   _paintGrid(canvas, l, t, ti);
 
   for (final mote in _motes) {
     final y = (mote.y * l.size.height - t * mote.speed) % l.size.height;
+    final position = Offset(mote.x * l.size.width, y);
     final twinkle = 0.5 + 0.5 * math.sin(t * 0.002 + mote.phase);
+    var alpha = 0.06 + 0.16 * twinkle;
+    if (sheet) alpha *= _sheetFade(l, position);
+    if (alpha <= 0) continue;
     canvas.drawCircle(
-      Offset(mote.x * l.size.width, y),
+      position,
       mote.radius,
-      Paint()..color = _neon.withValues(alpha: 0.06 + 0.16 * twinkle),
+      Paint()..color = _neon.withValues(alpha: alpha),
     );
   }
 
+  if (sheet) return;
   canvas.drawRect(
     bounds,
     Paint()
@@ -252,11 +262,14 @@ void _paintGrid(Canvas canvas, _SceneLayout l, double t, double? ti) {
   final waveFade = ti == null ? 0.0 : (1 - ti / 900).clamp(0.0, 1.0);
   final seal = l.sealCenter;
   final reach = l.size.longestSide * 0.8;
+  final sheet = l.stage == _Stage.sheet;
   final x0 = (l.size.width % spacing) / 2;
   final y0 = (l.size.height % spacing) / 2;
   for (var x = x0; x <= l.size.width; x += spacing) {
     for (var y = y0; y <= l.size.height; y += spacing) {
       final distance = (Offset(x, y) - seal).distance;
+      final sheetFade = sheet ? _sheetFade(l, Offset(x, y)) : 1.0;
+      if (sheetFade <= 0) continue;
       var alpha =
           (0.05 + 0.03 * math.sin(t * 0.0015 + x * 0.03 + y * 0.02)) *
           (1 - distance / reach).clamp(0.25, 1.0);
@@ -264,6 +277,7 @@ void _paintGrid(Canvas canvas, _SceneLayout l, double t, double? ti) {
         final k = (distance - waveRadius) / (spacing * 1.6);
         alpha += 0.65 * waveFade * math.exp(-k * k);
       }
+      if (sheet) alpha *= sheetFade;
       final level = (alpha.clamp(0.0, maxAlpha) / maxAlpha * levels).round();
       if (level > 0) buckets[level].add(Offset(x, y));
     }
@@ -278,6 +292,11 @@ void _paintGrid(Canvas canvas, _SceneLayout l, double t, double? ti) {
     canvas.drawPoints(ui.PointMode.points, buckets[level], paint);
   }
 }
+
+/// In a sheet, how much of the backdrop shows at [p]: fading out with distance
+/// from the seal, to nothing at the stage's edges.
+double _sheetFade(_SceneLayout l, Offset p) =>
+    (1 - (p - l.sealCenter).distance / l.sheetReach).clamp(0.0, 1.0);
 
 /// Screen shake and a small punch-in when the stamp lands.
 void _applyCamera(Canvas canvas, _SceneLayout l, double? ti) {
@@ -819,14 +838,33 @@ void _paintImpact(Canvas canvas, _SceneLayout l, double ti) {
 
   _paintSparkBurst(canvas, c, r, ti);
 
-  // A brief lift of the whole screen, like a camera flash.
+  // A brief lift of the whole screen, like a camera flash. In a sheet, a
+  // pool of light with no edges instead.
   if (ti < 180) {
-    canvas.drawRect(
-      Offset.zero & l.size,
-      Paint()
-        ..blendMode = BlendMode.plus
-        ..color = _neon.withValues(alpha: 0.1 * (1 - ti / 180)),
-    );
+    final alpha = 0.1 * (1 - ti / 180);
+    switch (l.stage) {
+      case _Stage.fullScreen:
+        canvas.drawRect(
+          Offset.zero & l.size,
+          Paint()
+            ..blendMode = BlendMode.plus
+            ..color = _neon.withValues(alpha: alpha),
+        );
+      case _Stage.sheet:
+        final radius = l.sheetReach * 1.4;
+        canvas.drawCircle(
+          c,
+          radius,
+          Paint()
+            ..blendMode = BlendMode.plus
+            ..shader = RadialGradient(
+              colors: [
+                _neon.withValues(alpha: alpha * 1.5),
+                _neon.withValues(alpha: 0),
+              ],
+            ).createShader(Rect.fromCircle(center: c, radius: radius)),
+        );
+    }
   }
 }
 

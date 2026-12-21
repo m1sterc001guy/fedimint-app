@@ -26,6 +26,9 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 enum _QrMode { legacy, fountain }
 
+/// What the sheet shows, in the order a send goes through them.
+enum _SendView { quoting, review, sealing, generating, token }
+
 class EcashSend extends StatefulWidget {
   final FederationSelector fed;
   final BigInt amountMsats;
@@ -48,6 +51,11 @@ class _EcashSendState extends State<EcashSend> {
   EcashSendFees? _fees;
   // Generating the ecash — this is the step that actually spends.
   bool _generating = false;
+
+  /// The seal animation is playing in place of the spinner. It runs on past
+  /// [_generating], until its finale has landed and it hands over to the
+  /// token.
+  bool _sealing = false;
 
   /// Re-entrancy guard for [_generateEcash]. Distinct from [_generating],
   /// which drives the loading screen and is only set once the send is
@@ -117,17 +125,18 @@ class _EcashSendState extends State<EcashSend> {
       final authorized = await checkSpendingPin(context);
       if (!authorized) return;
       if (!mounted) return;
-      setState(() => _generating = true);
+      setState(() {
+        _generating = true;
+        _sealing = !MediaQuery.disableAnimationsOf(context);
+      });
 
-      final send = sendEcash(
+      final notes = await sendEcash(
         federationId: widget.fed.federationId,
         amountMsats: widget.amountMsats,
         // Persist the quoted fee so it can be shown in the transaction details.
         // Falls back to zero if the (display-only) quote was unavailable.
         feeMsats: _fees?.feeMsats ?? BigInt.zero,
       );
-      _showSealAnimation(send);
-      final notes = await send;
 
       final encoder = OobNotesEncoder(notes: notes);
       final legacyFrames = dataToFrames(utf8.encode(notes.toString()));
@@ -142,27 +151,19 @@ class _EcashSendState extends State<EcashSend> {
     } catch (e) {
       AppLogger.instance.error("Could not send Ecash: $e");
       if (mounted) showErrorToast(context, e);
-      if (mounted) setState(() => _generating = false);
+      if (mounted) {
+        setState(() {
+          _generating = false;
+          _sealing = false;
+        });
+      }
     } finally {
       _confirming = false;
     }
   }
 
-  /// Plays the envelope animation over the screen while [send] runs. The
-  /// mint's stamp lands once the notes exist, and the overlay fades out onto
-  /// the QR, which is built underneath in the meantime. If the send fails the
-  /// overlay closes at once and the error is shown as usual.
-  void _showSealAnimation(Future<OobNotesWrapper> send) {
-    final bitcoinDisplay = context.read<PreferencesProvider>().bitcoinDisplay;
-    unawaited(
-      showEcashSealAnimation(
-        context: context,
-        federationName: widget.fed.federationName,
-        sealedAmount: send.then(
-          (notes) => formatBalance(notes.amountMsats(), false, bitcoinDisplay),
-        ),
-      ),
-    );
+  void _onSealed() {
+    if (mounted) setState(() => _sealing = false);
   }
 
   Stream<String> _createFrameStream(
@@ -455,6 +456,37 @@ class _EcashSendState extends State<EcashSend> {
     );
   }
 
+  _SendView get _view {
+    if (_quoting) return _SendView.quoting;
+    if (_sealing) return _SendView.sealing;
+    if (_generating) return _SendView.generating;
+    // Not spent yet: the review screen with the quoted fee. The send only
+    // happens when the user confirms.
+    if (_notes == null) return _SendView.review;
+    return _SendView.token;
+  }
+
+  /// What leaves shrinks back as it fades, and what arrives grows into place,
+  /// so the sealed envelope gives way to the token in the same spot.
+  static Widget _viewTransition(Widget child, Animation<double> animation) {
+    return FadeTransition(
+      opacity: animation,
+      child: AnimatedBuilder(
+        animation: animation,
+        child: child,
+        builder: (context, child) {
+          // A view on its way out runs its animation in reverse.
+          final leaving = animation.status == AnimationStatus.reverse;
+          final from = leaving ? 0.7 : 0.88;
+          return Transform.scale(
+            scale: from + (1 - from) * animation.value,
+            child: child,
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -465,20 +497,49 @@ class _EcashSendState extends State<EcashSend> {
       (prefs) => prefs.showMsats,
     );
 
-    if (_quoting) {
-      return _buildLoading(context.l10n.calculatingFees);
-    }
+    final view = _view;
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 450),
+      reverseDuration: const Duration(milliseconds: 350),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      layoutBuilder:
+          (current, previous) => Stack(
+            alignment: Alignment.topCenter,
+            children: [...previous, if (current != null) current],
+          ),
+      transitionBuilder: _viewTransition,
+      child: KeyedSubtree(
+        key: ValueKey(view),
+        child: switch (view) {
+          _SendView.quoting => _buildLoading(context.l10n.calculatingFees),
+          _SendView.review => _buildReview(theme, bitcoinDisplay, showMsats),
+          _SendView.sealing => EcashSealAnimation(
+            sealedAmount:
+                _notes == null
+                    ? null
+                    : formatBalance(
+                      _notes!.amountMsats(),
+                      false,
+                      bitcoinDisplay,
+                    ),
+            federationName: widget.fed.federationName,
+            onDone: _onSealed,
+          ),
+          _SendView.generating => _buildLoading(
+            context.l10n.gettingChangeFromMint,
+          ),
+          _SendView.token => _buildToken(theme, bitcoinDisplay, showMsats),
+        },
+      ),
+    );
+  }
 
-    if (_generating) {
-      return _buildLoading(context.l10n.gettingChangeFromMint);
-    }
-
-    // Not spent yet: show the review screen with the quoted fee. The send only
-    // happens when the user confirms.
-    if (_notes == null) {
-      return _buildReview(theme, bitcoinDisplay, showMsats);
-    }
-
+  Widget _buildToken(
+    ThemeData theme,
+    BitcoinDisplay bitcoinDisplay,
+    bool showMsats,
+  ) {
     final abbreviatedEcash = getAbbreviatedText(_notes!.toString());
 
     // From here the screen shows the token itself, as text and as a QR. Whoever

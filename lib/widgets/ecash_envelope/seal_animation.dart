@@ -1,6 +1,7 @@
 part of 'ecash_envelope.dart';
 
-/// Plays the seal animation for an ecash send over the whole screen.
+/// The seal animation for an ecash send, played in the send sheet while the
+/// notes are made.
 ///
 /// The notes slide into an envelope and the flap is sealed. When the mint has
 /// issued the notes, its stamp comes down on the envelope and the imprint
@@ -8,40 +9,24 @@ part of 'ecash_envelope.dart';
 /// the mint signs the outside, and the signature lands on a note it never
 /// sees.
 ///
-/// [sealedAmount] completes with the formatted amount once the notes exist.
-/// The stamp waits for it, so the animation follows the real send instead of
-/// a fixed delay. If it fails, the overlay closes at once and the caller
-/// reports the error. Nothing is shown when the platform asks for reduced
-/// motion.
-Future<void> showEcashSealAnimation({
-  required BuildContext context,
-  required Future<String> sealedAmount,
-  required String federationName,
-}) async {
-  // The caller handles the send's failure itself, so this copy of the error
-  // must not surface as unhandled, including when the overlay never listens.
-  sealedAmount.ignore();
-  if (MediaQuery.disableAnimationsOf(context)) return;
-  await _pushScene(
-    context,
-    EcashSealAnimation(
-      sealedAmount: sealedAmount,
-      federationName: federationName,
-    ),
-  );
-}
-
-/// The full-screen scene behind [showEcashSealAnimation]. It closes its own
-/// route when the sequence ends, when the send fails, or when tapped after the
-/// notes are ready.
+/// [sealedAmount] is null while the mint works, then the formatted amount
+/// once the notes exist; the stamp waits for it, so the animation follows the
+/// real send instead of a fixed delay. [onDone] is called once, when the
+/// sequence ends or a tap skips it after the notes exist. If the send fails,
+/// the parent just stops showing it.
+///
+/// Give it a bounded width. If the height is left open, as in a sheet's scroll
+/// view, it takes one that suits the width.
 class EcashSealAnimation extends StatefulWidget {
-  final Future<String> sealedAmount;
+  final String? sealedAmount;
   final String federationName;
+  final VoidCallback onDone;
 
   const EcashSealAnimation({
     super.key,
     required this.sealedAmount,
     required this.federationName,
+    required this.onDone,
   });
 
   @override
@@ -89,7 +74,6 @@ enum _SealPhase { sealing, waitingForMint, sealed }
 
 class _EcashSealAnimationState extends _EnvelopeSceneState<EcashSealAnimation> {
   _SealPhase _phase = _SealPhase.sealing;
-  String? _amount;
   bool _flapFelt = false;
   bool _impactFelt = false;
 
@@ -97,26 +81,32 @@ class _EcashSealAnimationState extends _EnvelopeSceneState<EcashSealAnimation> {
   String get federationName => widget.federationName;
 
   @override
-  bool get canSkip => _amount != null;
+  bool get canSkip => widget.sealedAmount != null;
 
   @override
   bool get showsResult => _phase == _SealPhase.sealed;
 
   @override
+  _Stage get stage => _Stage.sheet;
+
+  @override
+  void onFinished() => widget.onDone();
+
+  @override
   void initState() {
     super.initState();
-    widget.sealedAmount.then<void>(
-      _onSealed,
-      onError: (Object _) {
-        // The caller shows the error; just get out of the way.
-        close();
-      },
-    );
+    if (widget.sealedAmount != null) _startStamp();
   }
 
-  void _onSealed(String amount) {
-    if (!mounted) return;
-    setState(() => _amount = amount);
+  @override
+  void didUpdateWidget(EcashSealAnimation oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.sealedAmount == null && widget.sealedAmount != null) {
+      _startStamp();
+    }
+  }
+
+  void _startStamp() {
     clock.endingStart = math.max(_kIntroEnd, clock.t);
   }
 
@@ -165,7 +155,7 @@ class _EcashSealAnimationState extends _EnvelopeSceneState<EcashSealAnimation> {
       _SealPhase.sealed => resultCaption(
         title: context.l10n.ecashSignedAndSealed,
         amount: Text(
-          _amount ?? '',
+          widget.sealedAmount ?? '',
           textAlign: TextAlign.center,
           style: _amountStyle(),
         ),

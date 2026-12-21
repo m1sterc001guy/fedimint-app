@@ -122,6 +122,12 @@ class _EcashUnsealAnimationState
   bool get showsResult => _phase == _UnsealPhase.redeemed;
 
   @override
+  _Stage get stage => _Stage.fullScreen;
+
+  @override
+  void onFinished() => _closeOwnRoute(context);
+
+  @override
   void initState() {
     super.initState();
     widget.redeemed.then<void>(
