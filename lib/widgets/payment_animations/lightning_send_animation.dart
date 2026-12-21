@@ -8,18 +8,26 @@ part of 'payment_animations.dart';
 /// out toward the recipient, as the payment finds a route. Once it has gone
 /// through, a bolt races from the gateway to the recipient and lights it up.
 ///
+/// If the payment fails and the gateway gives the ecash back, the bolt
+/// reaches for the recipient but falls short and fizzles, and the gateway
+/// mints the notes back into the hand they came from.
+///
 /// [paidAmount] is null while the payment is in flight, then the formatted
-/// amount once it has gone through; the bolt waits for it. [onDone] is called
-/// once, when the sequence ends or a tap skips it after the payment. If the
-/// payment fails, the parent shows its failure instead.
+/// amount once it has gone through; the bolt waits for it. [refundedAmount]
+/// is set instead, to the payment's formatted amount, once a failed payment's
+/// ecash is back in the wallet. [onDone] is called once, when the sequence
+/// ends or a tap skips it after either. Any other failure, the parent shows
+/// its own way.
 class LightningSendAnimation extends StatefulWidget {
   final String? paidAmount;
+  final String? refundedAmount;
   final String federationName;
   final VoidCallback onDone;
 
   const LightningSendAnimation({
     super.key,
     required this.paidAmount,
+    this.refundedAmount,
     required this.federationName,
     required this.onDone,
   });
@@ -56,26 +64,48 @@ const double _kSendCaptionDelay = 110;
 /// When the scene closes on its own.
 const double _kSendDone = 2500;
 
+// A refund's timeline, in ms from when the strike starts.
+/// The leader stalls short of the recipient, and fizzles.
+const double _kFizzleAt = 260;
+const double _kFizzleReach = 0.7;
+const double _kFizzleOut = 220;
+const double _kReturnStart = 480;
+const double _kReturnStagger = 150;
+const double _kReturnDuration = 520;
+const double _kRefundCaptionAt = 520;
+
+/// When the scene closes on its own after a refund.
+const double _kRefundDone = 3200;
+
+/// When note [i] lands back in the hand, in ms into a refund.
+double _returnLandAt(int i) =>
+    _kReturnStart + i * _kReturnStagger + _kReturnDuration;
+
 /// When note [i] reaches the gateway, in ms from the start.
 double _burnEndAt(int i) =>
     _kBurnStart + (_kNoteCount - 1 - i) * _kBurnStagger + _kBurnDuration;
 
-enum _SendPhase { burning, routing, paid }
+enum _SendPhase { burning, routing, paid, refunded }
 
 class _LightningSendAnimationState
     extends _SceneState<LightningSendAnimation, _BoltLayout> {
   _SendPhase _phase = _SendPhase.burning;
   int _burnsFelt = 0;
   bool _strikeFelt = false;
+  int _returnsFelt = 0;
 
   @override
   String get federationName => widget.federationName;
 
-  @override
-  bool get canSkip => widget.paidAmount != null;
+  bool get _settled =>
+      widget.paidAmount != null || widget.refundedAmount != null;
 
   @override
-  bool get showsResult => _phase == _SendPhase.paid;
+  bool get canSkip => _settled;
+
+  @override
+  bool get showsResult =>
+      _phase == _SendPhase.paid || _phase == _SendPhase.refunded;
 
   @override
   _Stage get stage => _Stage.fullScreen;
@@ -86,15 +116,15 @@ class _LightningSendAnimationState
   @override
   void initState() {
     super.initState();
-    if (widget.paidAmount != null) _startStrike();
+    if (_settled) _startStrike();
   }
 
   @override
   void didUpdateWidget(LightningSendAnimation oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.paidAmount == null && widget.paidAmount != null) {
-      _startStrike();
-    }
+    final wasSettled =
+        oldWidget.paidAmount != null || oldWidget.refundedAmount != null;
+    if (!wasSettled && _settled) _startStrike();
   }
 
   void _startStrike() {
@@ -110,6 +140,11 @@ class _LightningSendAnimationState
       HapticFeedback.selectionClick();
     }
     final strike = clock.endingStart;
+    final refunded = widget.refundedAmount != null;
+    if (strike != null && refunded) {
+      _onRefundTick(t - strike);
+      return;
+    }
     if (!_strikeFelt && strike != null && t >= strike + _kLeaderTime) {
       _strikeFelt = true;
       HapticFeedback.heavyImpact();
@@ -127,6 +162,23 @@ class _LightningSendAnimationState
     if (strike != null && t >= strike + _kSendDone) close();
   }
 
+  /// [ts] ms into a refund.
+  void _onRefundTick(double ts) {
+    if (!_strikeFelt && ts >= _kFizzleAt) {
+      _strikeFelt = true;
+      HapticFeedback.mediumImpact();
+    }
+    // A tick for each note back in the hand.
+    while (_returnsFelt < _kNoteCount && ts >= _returnLandAt(_returnsFelt)) {
+      _returnsFelt++;
+      HapticFeedback.selectionClick();
+    }
+    if (_phase != _SendPhase.refunded && ts >= _kRefundCaptionAt) {
+      setState(() => _phase = _SendPhase.refunded);
+    }
+    if (ts >= _kRefundDone) close();
+  }
+
   @override
   _BoltLayout createLayout(Size size, TextScaler textScaler) =>
       _BoltLayout.send(size);
@@ -136,7 +188,12 @@ class _LightningSendAnimationState
     BuildContext context,
     _BoltLayout layout,
     _SceneArt? art,
-  ) => _LightningSendPainter(clock: clock, layout: layout, art: art);
+  ) => _LightningSendPainter(
+    clock: clock,
+    layout: layout,
+    art: art,
+    refunded: widget.refundedAmount != null,
+  );
 
   @override
   Widget buildCaption(BuildContext context) {
@@ -152,6 +209,18 @@ class _LightningSendAnimationState
           textAlign: TextAlign.center,
           style: _amountStyle(),
         ),
+      ),
+      // The payment's amount, not what came back: the fees already paid to
+      // the federation for it are not returned.
+      _SendPhase.refunded => resultCaption(
+        title: context.l10n.lightningPaymentFailed,
+        titleColor: _refusedRed,
+        amount: Text(
+          widget.refundedAmount ?? '',
+          textAlign: TextAlign.center,
+          style: _amountStyle(),
+        ),
+        subtitle: context.l10n.lightningEcashReturned,
       ),
     });
   }
@@ -208,21 +277,69 @@ _Pose _handPose(int i, _BoltLayout l) {
 Offset _bezier(Offset a, Offset control, Offset b, double t) =>
     a * ((1 - t) * (1 - t)) + control * (2 * (1 - t) * t) + b * (t * t);
 
+/// Note [i] coming back out of the gateway into the hand it left, [ts] ms into
+/// a refund: null before it leaves; otherwise its pose, its heat, and how long
+/// ago it landed (negative while still in the air).
+(_Pose, double, double)? _returnPose(int i, double ts, _BoltLayout l) {
+  final land = _returnLandAt(i);
+  final leave = land - _kReturnDuration;
+  if (ts < leave) return null;
+  final hand = _handPose(i, l);
+  if (ts >= land) {
+    final squash = math.sin(math.pi * _progress(ts, land, land + 200));
+    return (
+      _Pose(hand.center, hand.rotation, hand.scale * (1 - 0.04 * squash), 1),
+      0.0,
+      ts - land,
+    );
+  }
+  final q = (ts - leave) / _kReturnDuration;
+  final side = i.isEven ? -1.0 : 1.0;
+  final control = Offset(
+    l.gateway.dx + side * l.width * 0.4,
+    _lerp(l.gateway.dy, hand.center.dy, 0.3),
+  );
+  return (
+    _Pose(
+      _bezier(
+        l.gateway,
+        control,
+        hand.center,
+        Curves.easeInOutCubic.transform(q),
+      ),
+      _lerp(side * 1.2, hand.rotation, Curves.easeOutBack.transform(q)),
+      _lerp(0.12, hand.scale, Curves.easeOutCubic.transform(q)),
+      _progress(q, 0, 0.15),
+    ),
+    1 - _progress(q, 0.1, 0.8),
+    ts - land,
+  );
+}
+
 class _LightningSendPainter extends CustomPainter {
   _LightningSendPainter({
     required this.clock,
     required this.layout,
     required this.art,
+    required this.refunded,
   }) : super(repaint: clock);
 
   final _SceneClock clock;
   final _BoltLayout layout;
   final _SceneArt? art;
 
+  /// The payment failed and the ecash came back: the bolt fizzles, and the
+  /// notes return.
+  final bool refunded;
+
   @override
   void paint(Canvas canvas, Size size) {
     final art = this.art;
     if (art == null) return;
+    if (refunded && clock.endingStart != null) {
+      _paintRefund(canvas, art);
+      return;
+    }
     final l = layout;
     final t = clock.t;
     final strike = clock.endingStart;
@@ -329,6 +446,102 @@ class _LightningSendPainter extends CustomPainter {
     canvas.restore();
   }
 
+  /// The bolt falling short and the notes coming back.
+  void _paintRefund(Canvas canvas, _SceneArt art) {
+    final l = layout;
+    final t = clock.t;
+    final ts = t - clock.endingStart!;
+    // No shockwave or shake: nothing landed.
+    _paintBackdrop(canvas, l, t, null);
+    final width = l.unit * 0.045;
+    final shape = _strikeBolts[0];
+
+    // Reaching for the recipient, then flickering out where it stalled.
+    final reach = Curves.easeOutCubic.transform(_progress(ts, 0, _kFizzleAt));
+    final dying = _progress(ts, _kFizzleAt, _kFizzleAt + _kFizzleOut);
+    _paintBolt(
+      canvas,
+      shape,
+      l.gateway,
+      l.far,
+      reveal: _kFizzleReach * reach,
+      intensity:
+          dying <= 0
+              ? 1
+              : (1 - dying) * (0.55 + 0.45 * math.sin(ts * 0.09).abs()),
+      width: width * 1.1,
+    );
+    if (ts >= _kFizzleAt) {
+      _paintSparkBurst(
+        canvas,
+        _Span(l.gateway, l.far).map(shape.pointAt(_kFizzleReach)),
+        l.unit * 0.3,
+        ts - _kFizzleAt,
+        timeScale: 0.5,
+        stride: 4,
+      );
+    }
+    _paintRecipient(
+      canvas,
+      l.far,
+      l.recipientRadius,
+      t,
+      appear: 1,
+      lit: 0,
+      tick: 0,
+      refused: math.sin(math.pi * _progress(ts, _kFizzleAt, _kFizzleAt + 600)),
+    );
+
+    // The gateway spends its charge minting the notes back.
+    var charge = 1.0;
+    var release = 0.0;
+    for (var i = 0; i < _kNoteCount; i++) {
+      final leave = _returnLandAt(i) - _kReturnDuration;
+      charge -= _ease(Curves.easeIn, ts, leave, leave + 200) / _kNoteCount;
+      if (ts >= leave) {
+        release = math.max(release, math.exp(-(ts - leave) / 110));
+      }
+    }
+    _paintCrackle(canvas, l.gateway, l.unit, t, 0.5 * charge);
+    _paintGateway(
+      canvas,
+      l.gateway,
+      l.unit,
+      t,
+      appear: 1,
+      charge: charge.clamp(0.0, 1.0),
+      flash: 0.8 * release,
+    );
+
+    for (var i = 0; i < _kNoteCount; i++) {
+      final leave = _returnLandAt(i) - _kReturnDuration;
+      _paintMotes(
+        canvas,
+        ts,
+        leaveAt: (order) => leave - 120 + order * 0.55 * _kReturnDuration,
+        from: (_, _) => l.gateway,
+        to:
+            (local, arrivesAt) =>
+                _onNote(_returnPose(i, arrivesAt, l)!.$1, l.noteSize, local),
+        curve: Curves.easeOutCubic,
+        width: l.unit * 0.05,
+      );
+    }
+    for (var i = 0; i < _kNoteCount; i++) {
+      final note = _returnPose(i, ts, l);
+      if (note == null) continue;
+      final (pose, heat, sinceLanding) = note;
+      _paintNote(
+        canvas,
+        l,
+        art.notes[i],
+        pose,
+        sinceLanding >= 0 ? 0.8 * math.exp(-sinceLanding / 140) : 0,
+        heat: heat,
+      );
+    }
+  }
+
   void _paintNotes(Canvas canvas, _BoltLayout l, _SceneArt art, double t) {
     for (var i = 0; i < _kNoteCount; i++) {
       final start = _burnEndAt(i) - _kBurnDuration;
@@ -383,5 +596,6 @@ class _LightningSendPainter extends CustomPainter {
   bool shouldRepaint(_LightningSendPainter oldDelegate) =>
       oldDelegate.clock != clock ||
       oldDelegate.art != art ||
+      oldDelegate.refunded != refunded ||
       oldDelegate.layout.size != layout.size;
 }

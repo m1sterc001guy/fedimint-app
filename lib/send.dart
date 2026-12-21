@@ -1,3 +1,4 @@
+import 'package:ecashapp/app_error.dart';
 import 'package:ecashapp/error_helper.dart';
 import 'package:ecashapp/extensions/build_context_l10n.dart';
 import 'package:ecashapp/failure.dart';
@@ -47,6 +48,10 @@ class _SendPaymentState extends State<SendPayment> {
   /// The amount paid, once the payment has gone through, for the animation's
   /// finale.
   String? _paidAmount;
+
+  /// The payment's amount, once it has failed and its ecash is back in the
+  /// wallet, for the animation's refund.
+  String? _refundedAmount;
 
   @override
   void initState() {
@@ -113,6 +118,20 @@ class _SendPaymentState extends State<SendPayment> {
           'Payment was unsuccessful: ${finalState.field0}',
         );
 
+        // Refunded: the ecash is back in the wallet, which the animation can
+        // show. Any other failure gets the failure screen, which says why.
+        if (finalState.field0 is EcashAppError_PaymentRefunded &&
+            !MediaQuery.disableAnimationsOf(context)) {
+          setState(() {
+            _refundedAmount = formatBalance(
+              widget.amountMsats,
+              false,
+              context.read<PreferencesProvider>().bitcoinDisplay,
+            );
+          });
+          return;
+        }
+
         // Navigate to Failure screen with the typed error so the screen can
         // render a specific reason.
         Navigator.push(
@@ -152,6 +171,7 @@ class _SendPaymentState extends State<SendPayment> {
     if (!MediaQuery.disableAnimationsOf(context)) {
       return LightningSendAnimation(
         paidAmount: _paidAmount,
+        refundedAmount: _refundedAmount,
         federationName: widget.fed.federationName,
         onDone: () => Navigator.of(context).popUntil((route) => route.isFirst),
       );

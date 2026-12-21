@@ -541,6 +541,9 @@ Path _hexagon(double r) {
   return path..close();
 }
 
+/// The red the app shows errors in.
+const Color _refusedRed = Colors.redAccent;
+
 /// The bolt symbol, [r] from its centre to its tips.
 Path _boltGlyph(double r) {
   const points = [
@@ -559,7 +562,8 @@ Path _boltGlyph(double r) {
 }
 
 /// Where a payment goes: dim and waiting until the bolt connects, then lit,
-/// with a tick drawn across it.
+/// with a tick drawn across it. [refused] flashes it red when the bolt can't
+/// reach it.
 void _paintRecipient(
   Canvas canvas,
   Offset c,
@@ -568,8 +572,28 @@ void _paintRecipient(
   required double appear,
   required double lit,
   required double tick,
+  double refused = 0,
 }) {
   if (appear <= 0) return;
+  if (refused > 0.01) {
+    canvas.drawCircle(
+      c,
+      r * 1.08,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5
+        ..color = _refusedRed.withValues(alpha: refused * appear)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.15),
+    );
+    final cross =
+        Paint()
+          ..strokeWidth = r * 0.12
+          ..strokeCap = StrokeCap.round
+          ..color = _refusedRed.withValues(alpha: refused * appear);
+    for (final d in const [Offset(1, 1), Offset(1, -1)]) {
+      canvas.drawLine(c - d * r * 0.3, c + d * r * 0.3, cross);
+    }
+  }
   final idle = appear * (1 - lit);
   if (idle > 0.01) {
     const dashes = 10;

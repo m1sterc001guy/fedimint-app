@@ -56,6 +56,7 @@ Widget app(Widget home, {bool reduceMotion = false}) {
 /// payment goes through, and gone once it is done or the payment failed.
 class SendHarness {
   final paid = ValueNotifier<String?>(null);
+  final refunded = ValueNotifier<String?>(null);
   final showing = ValueNotifier<bool>(true);
   int doneCalls = 0;
 
@@ -63,12 +64,13 @@ class SendHarness {
     await tester.pumpWidget(
       app(
         ListenableBuilder(
-          listenable: Listenable.merge([paid, showing]),
+          listenable: Listenable.merge([paid, refunded, showing]),
           builder:
               (context, _) =>
                   showing.value
                       ? LightningSendAnimation(
                         paidAmount: paid.value,
+                        refundedAmount: refunded.value,
                         federationName: 'Test Federation',
                         onDone: () => doneCalls++,
                       )
@@ -126,6 +128,54 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(harness.doneCalls, 0);
       expect(paidCaption, findsNothing);
+    });
+
+    testWidgets('brings the notes back when the payment is refunded', (
+      tester,
+    ) async {
+      final haptics = recordHaptics(tester);
+      final harness = SendHarness();
+      await harness.launch(tester);
+      await tester.pump(const Duration(milliseconds: 2500));
+      expect(find.text(l10n.lightningFindingRoute), findsOneWidget);
+
+      harness.refunded.value = '21,000 sats';
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(
+        find.text(l10n.lightningPaymentFailed.toUpperCase()),
+        findsOneWidget,
+      );
+      expect(find.text('21,000 sats'), findsOneWidget);
+      expect(find.text(l10n.lightningEcashReturned), findsOneWidget);
+      expect(paidCaption, findsNothing);
+
+      await tester.pump(const Duration(milliseconds: 800));
+      // The four notes the gateway took, the fizzle (no heavy thud: nothing
+      // landed), and the four coming back.
+      expect(haptics, [
+        for (var i = 0; i < 4; i++) 'HapticFeedbackType.selectionClick',
+        'HapticFeedbackType.mediumImpact',
+        for (var i = 0; i < 4; i++) 'HapticFeedbackType.selectionClick',
+      ]);
+
+      await tester.pump(const Duration(seconds: 2));
+      expect(harness.doneCalls, 1);
+      await tester.pump(const Duration(seconds: 1));
+      expect(harness.doneCalls, 1);
+    });
+
+    testWidgets('a tap skips the rest once refunded', (tester) async {
+      final harness = SendHarness();
+      await harness.launch(tester);
+      await tester.pump(const Duration(seconds: 3));
+      harness.refunded.value = '21,000 sats';
+      await tester.pump(const Duration(milliseconds: 300));
+
+      await tester.tap(sendScene);
+      await tester.pump();
+      expect(harness.doneCalls, 1);
     });
 
     testWidgets('a tap skips the rest once paid', (tester) async {

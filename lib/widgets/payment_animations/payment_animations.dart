@@ -314,6 +314,7 @@ abstract class _SceneState<T extends StatefulWidget, L extends _StageLayout>
     required String title,
     required Widget amount,
     String? subtitle,
+    Color titleColor = _neon,
   }) {
     return Column(
       key: const ValueKey('result'),
@@ -326,8 +327,8 @@ abstract class _SceneState<T extends StatefulWidget, L extends _StageLayout>
           child: Text(
             title.toUpperCase(),
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: _neon,
+            style: TextStyle(
+              color: titleColor,
               fontSize: _kTitleFontSize,
               fontWeight: FontWeight.w700,
               letterSpacing: 3,

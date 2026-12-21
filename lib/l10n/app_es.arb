@@ -412,6 +412,8 @@
   "lightningFindingRoute": "Buscando una ruta...",
   "lightningPaid": "Pagado por Lightning",
   "lightningReceived": "Recibido por Lightning",
+  "lightningPaymentFailed": "Pago fallido",
+  "lightningEcashReturned": "Tu ecash fue devuelto",
   "joinConnectingToGuardians": "Conectando con los guardianes...",
   "federationJoined": "Te uniste a",
   "joinSecuredByGuardians": "{count, plural, =1{Protegida por 1 guardián} other{Protegida por {count} guardianes}}",
