@@ -3,16 +3,20 @@ import 'package:ecashapp/db.dart';
 import 'package:ecashapp/extensions/build_context_l10n.dart';
 import 'package:ecashapp/providers/preferences_provider.dart';
 import 'package:ecashapp/utils.dart';
+import 'package:ecashapp/widgets/payment_animations/payment_animations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import 'package:lottie/lottie.dart';
 import 'package:provider/provider.dart';
 
+/// The screen that ends a payment. A Lightning receive plays its animation,
+/// given the federation's name to show; everything else, and everything when
+/// the platform asks for reduced motion, gets a tick and the amount.
 class Success extends StatefulWidget {
   final bool lightning;
   final bool received;
   final BigInt amountMsats;
   final String? txid;
+  final String? federationName;
   final VoidCallback? onCompleted;
 
   const Success({
@@ -21,6 +25,7 @@ class Success extends StatefulWidget {
     required this.received,
     required this.amountMsats,
     this.txid,
+    this.federationName,
     this.onCompleted,
   });
 
@@ -31,10 +36,20 @@ class Success extends StatefulWidget {
 class _SuccessState extends State<Success> {
   Timer? _autoDismissTimer;
 
+  /// Decided once, on the first build.
+  bool? _animated;
+
   @override
-  void initState() {
-    super.initState();
-    _startAutoDismissTimer();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_animated != null) return;
+    _animated =
+        widget.lightning &&
+        widget.received &&
+        widget.federationName != null &&
+        !MediaQuery.disableAnimationsOf(context);
+    // The animation ends itself; the plain screen goes after a moment.
+    if (!_animated!) _startAutoDismissTimer();
   }
 
   @override
@@ -63,6 +78,17 @@ class _SuccessState extends State<Success> {
     final bitcoinDisplay = context.select<PreferencesProvider, BitcoinDisplay>(
       (prefs) => prefs.bitcoinDisplay,
     );
+    if (_animated!) {
+      return Scaffold(
+        backgroundColor: Colors.black,
+        body: LightningReceiveAnimation(
+          amountMsats: widget.amountMsats,
+          formatAmount: (msats) => formatBalance(msats, false, bitcoinDisplay),
+          federationName: widget.federationName!,
+          onDone: _dismissNow,
+        ),
+      );
+    }
     final displayAmount = formatBalance(
       widget.amountMsats,
       false,
@@ -79,16 +105,6 @@ class _SuccessState extends State<Success> {
         child: Stack(
           alignment: Alignment.center,
           children: [
-            // Lightning Animation (conditional)
-            if (widget.lightning)
-              Positioned.fill(
-                child: Lottie.asset(
-                  'assets/animations/lightning.json',
-                  fit: BoxFit.cover,
-                  repeat: true,
-                ),
-              ),
-
             // Main Animated Success Content (centered)
             Center(
               child: Animate(

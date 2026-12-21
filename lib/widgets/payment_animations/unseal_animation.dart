@@ -1,4 +1,4 @@
-part of 'ecash_envelope.dart';
+part of 'payment_animations.dart';
 
 /// Plays the unseal animation for an ecash redeem over the whole screen.
 ///
@@ -82,8 +82,6 @@ const double _kFlyStart = 1560;
 const double _kFlyStagger = 120;
 const double _kFlyDuration = 450;
 
-/// How long the amount takes to count up each note's share.
-const double _kTallyDuration = 260;
 const double _kEnvelopeOutStart = 1700;
 const double _kEnvelopeOutEnd = 2300;
 
@@ -104,7 +102,7 @@ double _riseStartAt(int i) =>
 enum _UnsealPhase { verifying, redeemed }
 
 class _EcashUnsealAnimationState
-    extends _EnvelopeSceneState<EcashUnsealAnimation> {
+    extends _SceneState<EcashUnsealAnimation, _SceneLayout> {
   _UnsealPhase _phase = _UnsealPhase.verifying;
   bool _redeemed = false;
   bool _landFelt = false;
@@ -172,6 +170,10 @@ class _EcashUnsealAnimationState
   }
 
   @override
+  _SceneLayout createLayout(Size size, TextScaler textScaler) =>
+      _SceneLayout(size, stage, textScaler);
+
+  @override
   CustomPainter createPainter(
     BuildContext context,
     _SceneLayout layout,
@@ -200,53 +202,19 @@ class _EcashUnsealAnimationState
       _UnsealPhase.verifying => statusCaption(context.l10n.redeemingWithMint),
       _UnsealPhase.redeemed => resultCaption(
         title: context.l10n.ecashVerifiedAndRedeemed,
-        amount: AnimatedBuilder(
-          animation: clock,
-          builder: (context, _) {
+        amount: _CountingAmount(
+          clock: clock,
+          time: () {
             final start = clock.endingStart;
-            final us = start == null ? 0.0 : clock.t - start;
-            final (fraction, bump) = _tally(us);
-            final total = widget.amountMsats;
-            // Exact once every note is in, rather than trusting the fraction.
-            final shown =
-                fraction >= 1
-                    ? total
-                    : total *
-                        BigInt.from((fraction * 10000).floor()) ~/
-                        BigInt.from(10000);
-            // Hidden, but laid out, until the first note lands in it.
-            return Opacity(
-              opacity: us >= _arrivalAt(0) ? 1 : 0,
-              child: Transform.scale(
-                scale: 1 + 0.08 * bump,
-                child: Text(
-                  '+${widget.formatAmount(shown)}',
-                  textAlign: TextAlign.center,
-                  style: _amountStyle(glow: bump),
-                ),
-              ),
-            );
+            return start == null ? 0.0 : clock.t - start;
           },
+          arrivalAt: _arrivalAt,
+          total: widget.amountMsats,
+          format: widget.formatAmount,
         ),
       ),
     });
   }
-}
-
-/// How much of the amount has been counted at [us], 0 to 1, and how strongly
-/// it is pulsing from a note that just landed.
-(double, double) _tally(double us) {
-  var fraction = 0.0;
-  var bump = 0.0;
-  for (var i = 0; i < _kNoteCount; i++) {
-    final arrival = _arrivalAt(i);
-    fraction +=
-        _ease(Curves.easeOutCubic, us, arrival, arrival + _kTallyDuration) /
-        _kNoteCount;
-    final k = (us - arrival) / 90;
-    if (us >= arrival) bump += math.exp(-k * k);
-  }
-  return (fraction, bump.clamp(0.0, 1.0));
 }
 
 /// Where note [i] sits once out of the envelope: fanned like a hand of cards

@@ -1468,6 +1468,18 @@
   "ecashVerifiedAndRedeemed": "Verified & redeemed",
   "@ecashVerifiedAndRedeemed": {},
 
+  "lightningSendingToGateway": "Sending to the gateway...",
+  "@lightningSendingToGateway": {},
+
+  "lightningFindingRoute": "Finding a route...",
+  "@lightningFindingRoute": {},
+
+  "lightningPaid": "Paid over Lightning",
+  "@lightningPaid": {},
+
+  "lightningReceived": "Received over Lightning",
+  "@lightningReceived": {},
+
   "ecashCopiedToClipboard": "Ecash copied to clipboard",
   "@ecashCopiedToClipboard": {},
 

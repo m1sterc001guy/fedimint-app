@@ -1,10 +1,16 @@
-/// The ecash envelope animations: notes sealed into an envelope and stamped
-/// by the mint when sending, played inside the send sheet, and the seal broken
-/// and the notes taken out when redeeming, played over the whole screen.
+/// The payment animations, painted in code.
 ///
-/// Both scenes are painted in code. Each turns its own timeline into an
-/// [_EnvelopeFrame] per frame, and the shared painting in
-/// `envelope_scene.dart` draws it.
+/// Ecash: notes sealed into an envelope and stamped by the mint when sending,
+/// played inside the send sheet, and the seal broken and the notes taken out
+/// when redeeming, played over the whole screen. Each envelope scene turns its
+/// timeline into an [_EnvelopeFrame] per frame, which `envelope_scene.dart`
+/// draws.
+///
+/// Lightning: notes burned into a bolt that the gateway sends on when paying,
+/// and a bolt struck into the gateway and minted into notes when receiving.
+///
+/// All of them share the stage in `stage.dart`: the backdrop, the camera, the
+/// impact and its sparks.
 library;
 
 import 'dart:async';
@@ -19,7 +25,11 @@ import 'package:flutter/services.dart';
 
 part 'envelope_art.dart';
 part 'envelope_scene.dart';
+part 'lightning_receive_animation.dart';
+part 'lightning_scene.dart';
+part 'lightning_send_animation.dart';
 part 'seal_animation.dart';
+part 'stage.dart';
 part 'unseal_animation.dart';
 
 const int _kNoteCount = 4;
@@ -76,16 +86,17 @@ void _closeOwnRoute(BuildContext context) {
   }
 }
 
-/// What both scenes share: a ticking clock, the baked artwork, the captions,
+/// What every scene shares: a ticking clock, the baked artwork, the captions,
 /// and finishing once.
-abstract class _EnvelopeSceneState<T extends StatefulWidget> extends State<T>
+abstract class _SceneState<T extends StatefulWidget, L extends _StageLayout>
+    extends State<T>
     with SingleTickerProviderStateMixin<T> {
   final _SceneClock clock = _SceneClock();
   late final Ticker _ticker;
   bool _closing = false;
 
   _SceneArt? _art;
-  Size? _artEnvelope;
+  (double, Size)? _artScale;
   double? _artDpr;
   String? _artFont;
 
@@ -105,11 +116,9 @@ abstract class _EnvelopeSceneState<T extends StatefulWidget> extends State<T>
   /// Called once, when the scene ends or is skipped.
   void onFinished();
 
-  CustomPainter createPainter(
-    BuildContext context,
-    _SceneLayout layout,
-    _SceneArt? art,
-  );
+  L createLayout(Size size, TextScaler textScaler);
+
+  CustomPainter createPainter(BuildContext context, L layout, _SceneArt? art);
 
   Widget buildCaption(BuildContext context);
 
@@ -137,11 +146,12 @@ abstract class _EnvelopeSceneState<T extends StatefulWidget> extends State<T>
     onFinished();
   }
 
-  _SceneArt? _artFor(_SceneLayout layout, double dpr, String? font) {
-    // The artwork is sized to the envelope, which the text size can change in
-    // a sheet.
+  _SceneArt? _artFor(L layout, double dpr, String? font) {
+    // The artwork is sized to the layout, which the text size can change in a
+    // sheet.
+    final scale = (layout.unit, layout.noteSize);
     if (_art != null &&
-        _artEnvelope == layout.envelope.size &&
+        _artScale == scale &&
         _artDpr == dpr &&
         _artFont == font) {
       return _art;
@@ -150,7 +160,7 @@ abstract class _EnvelopeSceneState<T extends StatefulWidget> extends State<T>
     _art = null;
     if (layout.size.isEmpty) return null;
     _art = _SceneArt.bake(layout, dpr, federationName, font);
-    _artEnvelope = layout.envelope.size;
+    _artScale = scale;
     _artDpr = dpr;
     _artFont = font;
     return _art;
@@ -187,11 +197,7 @@ abstract class _EnvelopeSceneState<T extends StatefulWidget> extends State<T>
                         _kSheetSceneMaxScreenShare,
                   ),
             );
-            final layout = _SceneLayout(
-              size,
-              stage,
-              MediaQuery.textScalerOf(context),
-            );
+            final layout = createLayout(size, MediaQuery.textScalerOf(context));
             final art = _artFor(layout, dpr, font);
             final scene = SizedBox.fromSize(
               size: size,
@@ -369,13 +375,39 @@ class _SceneClock extends ChangeNotifier {
   }
 }
 
-/// Where everything sits, derived from the screen size alone so the painters
-/// and the captions agree.
-class _SceneLayout {
+/// Where a scene puts things, as far as the shared stage needs to know.
+abstract class _StageLayout {
+  Size get size;
+  _Stage get stage;
+
+  /// Where the climax lands: the shockwave, its sparks and the camera's punch
+  /// centre here.
+  Offset get focus;
+
+  /// The scene's unit of size: the radius of the seal, or of the gateway.
+  double get unit;
+
+  /// The centre of the backdrop's glow.
+  Offset get glowCenter;
+
+  Size get noteSize;
+  double get captionTop;
+
+  /// In a sheet, how far from [focus] the backdrop reaches before it has
+  /// faded into the sheet's background: no further than the stage's sides or
+  /// top.
+  double get sheetReach => math.min(size.width / 2, focus.dy);
+}
+
+/// Where the envelope scenes put everything, derived from the screen size
+/// alone so the painters and the captions agree.
+class _SceneLayout extends _StageLayout {
   _SceneLayout(this.size, this.stage, TextScaler textScaler)
     : envelope = _envelopeFor(size, stage, textScaler);
 
+  @override
   final Size size;
+  @override
   final _Stage stage;
   final Rect envelope;
 
@@ -419,14 +451,18 @@ class _SceneLayout {
     }
   }
 
-  /// In a sheet, how far from the seal the backdrop reaches before it has
-  /// faded into the sheet's background: no further than the stage's sides or
-  /// top.
-  double get sheetReach => math.min(size.width / 2, sealCenter.dy);
-
   double get sealRadius => envelope.width * 0.19;
   Offset get sealCenter =>
       Offset(envelope.center.dx, envelope.top + envelope.height * 0.54);
+
+  @override
+  Offset get focus => sealCenter;
+
+  @override
+  double get unit => sealRadius;
+
+  @override
+  Offset get glowCenter => envelope.center;
 
   /// How far the flap reaches from the top edge, up when open, down when shut.
   double get flapDepth => envelope.height * 0.6;
@@ -435,9 +471,11 @@ class _SceneLayout {
   Offset get pocketDip =>
       Offset(envelope.center.dx, envelope.top + envelope.height * 0.52);
 
+  @override
   Size get noteSize => Size(envelope.width * 0.8, envelope.width * 0.36);
   RRect get envelopeShape =>
       RRect.fromRectAndRadius(envelope, Radius.circular(envelope.width * 0.02));
+  @override
   double get captionTop => envelope.bottom + envelope.height * 0.3;
 }
 

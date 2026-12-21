@@ -1,4 +1,4 @@
-part of 'ecash_envelope.dart';
+part of 'payment_animations.dart';
 
 /// The seal animation for an ecash send, played in the send sheet while the
 /// notes are made.
@@ -72,7 +72,8 @@ const double _kGlintEnd = 1550;
 
 enum _SealPhase { sealing, waitingForMint, sealed }
 
-class _EcashSealAnimationState extends _EnvelopeSceneState<EcashSealAnimation> {
+class _EcashSealAnimationState
+    extends _SceneState<EcashSealAnimation, _SceneLayout> {
   _SealPhase _phase = _SealPhase.sealing;
   bool _flapFelt = false;
   bool _impactFelt = false;
@@ -137,6 +138,10 @@ class _EcashSealAnimationState extends _EnvelopeSceneState<EcashSealAnimation> {
     }
     return _phase;
   }
+
+  @override
+  _SceneLayout createLayout(Size size, TextScaler textScaler) =>
+      _SceneLayout(size, stage, textScaler);
 
   @override
   CustomPainter createPainter(

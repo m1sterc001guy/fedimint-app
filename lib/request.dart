@@ -145,7 +145,8 @@ class _RequestState extends State<Request>
         operationId: widget.operationId,
       );
       if (mounted) {
-        Navigator.push(
+        // The success screen leaves by itself, once its animation has played.
+        await Navigator.push(
           context,
           MaterialPageRoute(
             builder:
@@ -153,10 +154,10 @@ class _RequestState extends State<Request>
                   lightning: true,
                   received: true,
                   amountMsats: widget.requestedAmountMsats,
+                  federationName: widget.fed.federationName,
                 ),
           ),
         );
-        await Future.delayed(const Duration(seconds: 4));
       }
     } catch (e) {
       AppLogger.instance.error("Error occurred while receiving payment: $e");

@@ -3,9 +3,12 @@ import 'package:ecashapp/extensions/build_context_l10n.dart';
 import 'package:ecashapp/failure.dart';
 import 'package:ecashapp/lib.dart';
 import 'package:ecashapp/multimint.dart';
+import 'package:ecashapp/providers/preferences_provider.dart';
 import 'package:ecashapp/success.dart';
 import 'package:ecashapp/utils.dart';
+import 'package:ecashapp/widgets/payment_animations/payment_animations.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 class SendPayment extends StatefulWidget {
   final FederationSelector fed;
@@ -41,6 +44,10 @@ class SendPayment extends StatefulWidget {
 class _SendPaymentState extends State<SendPayment> {
   bool _isSending = true;
 
+  /// The amount paid, once the payment has gone through, for the animation's
+  /// finale.
+  String? _paidAmount;
+
   @override
   void initState() {
     super.initState();
@@ -71,6 +78,18 @@ class _SendPaymentState extends State<SendPayment> {
       if (!mounted) return;
 
       if (finalState is LightningSendOutcome_Success) {
+        if (!MediaQuery.disableAnimationsOf(context)) {
+          // The animation plays its finale and then leaves the screen itself.
+          setState(() {
+            _paidAmount = formatBalance(
+              widget.amountMsats,
+              false,
+              context.read<PreferencesProvider>().bitcoinDisplay,
+            );
+          });
+          return;
+        }
+
         // Navigate to Success screen
         Navigator.push(
           context,
@@ -120,13 +139,24 @@ class _SendPaymentState extends State<SendPayment> {
       Navigator.of(context).pop(); // Close modal on failure
     }
 
-    setState(() {
-      _isSending = false;
-    });
+    if (mounted) {
+      setState(() {
+        _isSending = false;
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    // Plays while the gateway pays; a failure is pushed over it as before.
+    if (!MediaQuery.disableAnimationsOf(context)) {
+      return LightningSendAnimation(
+        paidAmount: _paidAmount,
+        federationName: widget.fed.federationName,
+        onDone: () => Navigator.of(context).popUntil((route) => route.isFirst),
+      );
+    }
+
     final theme = Theme.of(context);
 
     return Center(

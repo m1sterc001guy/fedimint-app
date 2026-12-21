@@ -1,6 +1,6 @@
 import 'package:ecashapp/generated/app_localizations.dart';
 import 'package:ecashapp/theme.dart';
-import 'package:ecashapp/widgets/ecash_envelope/ecash_envelope.dart';
+import 'package:ecashapp/widgets/payment_animations/payment_animations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

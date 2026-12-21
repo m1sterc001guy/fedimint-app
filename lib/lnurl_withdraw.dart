@@ -96,6 +96,7 @@ class _LnurlWithdrawWaitingState extends State<LnurlWithdrawWaiting> {
                 lightning: true,
                 received: true,
                 amountMsats: requestedMsats,
+                federationName: widget.fed.federationName,
               ),
         ),
       );

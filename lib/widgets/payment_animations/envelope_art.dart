@@ -1,4 +1,4 @@
-part of 'ecash_envelope.dart';
+part of 'payment_animations.dart';
 
 /// The static artwork, rasterised once per screen size so each frame only
 /// transforms and composites images.
@@ -26,12 +26,12 @@ class _SceneArt {
   final List<ui.Image> notes;
 
   static _SceneArt bake(
-    _SceneLayout layout,
+    _StageLayout layout,
     double dpr,
     String federation,
     String? font,
   ) {
-    final r = layout.sealRadius;
+    final r = layout.unit;
     final sealExtent = r * 2.04;
     final seal = _bake(
       Size.square(sealExtent),
